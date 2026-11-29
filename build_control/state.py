@@ -46,6 +46,10 @@ DESCRIPTION_LIMIT = 4_000
 COMMENT_LIMIT = 4_000
 FAIL_LIMIT = 200
 LINK_LIMIT = 8
+HOLD_LIMIT = 300
+RESOURCE_LIMIT = 80
+MOVING = ("running", "queued")
+ROOT_ORDER = ("stalled", "needs-you", "failed", "blocked", "held", "ready", "queued", "running")
 URL_RE = re.compile(r"https?://[^\s<>\"'│)\]]+")
 PR_URL_RE = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/(\d+)")
 LOCAL_HTML_RE = re.compile(r"(?<![\w/.])((?:~|/(?:Users|home)/[\w.-]+)/[^\s<>\"'│]*\.html)(?![\w/])")
@@ -638,6 +642,53 @@ def cmd_set(args):
     return set_task(args.build, args.task, args.status, args.note, args.now, args.by)
 
 
+def held(task):
+    return bool(task.get("hold")) and task["status"] not in FINISHED
+
+
+def hold_task(build, task_id, reason, resource=None, by=None):
+    reason = checked_text("reason", reason, HOLD_LIMIT)
+    if not reason:
+        raise BuildStateError("a hold needs a reason")
+    resource = checked_text("resource", resource, RESOURCE_LIMIT) if resource is not None else ""
+    by = by or default_by()
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        if task["status"] in FINISHED:
+            raise BuildStateError(f"task {task_id!r} is {task['status']}; there is nothing to hold")
+        task["hold"] = {"reason": reason, "by": by, "at": at, **({"resource": resource} if resource else {})}
+        task["updated_at"] = at
+        task["updated_by"] = by
+        entry = {"by": by, "event": "hold", "task": task_id, "reason": reason, **({"resource": resource} if resource else {})}
+        return entry, f"{task_id} held: {reason}"
+
+    return mutate(build, change)
+
+
+def release_task(build, task_id, by=None):
+    by = by or default_by()
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        if not task.get("hold"):
+            raise BuildStateError(f"task {task_id!r} is not held")
+        hold = task.pop("hold")
+        task["updated_at"] = at
+        task["updated_by"] = by
+        return {"by": by, "event": "release", "task": task_id, "reason": hold["reason"]}, f"{task_id} released"
+
+    return mutate(build, change)
+
+
+def cmd_hold(args):
+    return hold_task(args.build, args.task, args.reason, args.on, args.by)
+
+
+def cmd_release(args):
+    return release_task(args.build, args.task, args.by)
+
+
 def update_meta(build, changes, by=None):
     changes = {key: value for key, value in changes.items() if value is not None}
     unknown = set(changes) - set(META_KEYS)
@@ -808,7 +859,7 @@ def is_ready(state, task):
 
 
 def can_start(state, task):
-    return task["status"] == "not-started" and bool(task.get("launch")) and is_ready(state, task)
+    return task["status"] == "not-started" and bool(task.get("launch")) and not held(task) and is_ready(state, task)
 
 
 def task_words(task):
@@ -844,6 +895,8 @@ def earlier_phase_open(state, task):
 def start_blocker(state, task, stalled=None):
     if task["status"] in FINISHED or (task["status"] == "running" and not stalled):
         return None
+    if held(task):
+        return hold_text(task["hold"])
     pending = waiting_on(state, task)
     if pending:
         return "Waits on " + "; ".join(f"{t['title']} ({t['status']})" for t in pending)
@@ -858,7 +911,7 @@ def start_blocker(state, task, stalled=None):
 
 def can_queue(state, task, stalled=False):
     mode = queue_mode(task)
-    if not mode or not state.get("customer"):
+    if not mode or not state.get("customer") or held(task):
         return False
     fresh = task["status"] in (("not-started", "running") if stalled else ("not-started",)) and not task.get("launch")
     retry = mode == "deploy" and task["status"] in ("failed", "blocked") and queued_deploy(task)
@@ -938,6 +991,201 @@ def available_actions(state, stalled=None):
     startable = any("start" in actions for actions in tasks.values())
     return {"build": ["start"] if startable and None not in busy else [], "tasks": tasks, "blocked": blocked,
             "attach": attach, "warnings": warnings}
+
+
+def hold_word(hold):
+    if hold.get("resource"):
+        return f"held until {hold['resource']} is free"
+    return f"held by {hold.get('by') or 'your agent'}"
+
+
+def hold_heading(hold):
+    word = hold_word(hold)
+    return f"{word[0].upper()}{word[1:]}"
+
+
+def hold_text(hold):
+    return f"{hold_heading(hold)}: {hold['reason']}"
+
+
+def queued_ranks(state):
+    return {r["task"]: rank for rank, r in enumerate(sorted((r for r in state.get("requests", []) if waiting(r)),
+                                                            key=request_order), 1)}
+
+
+def blockers(state, task):
+    pending = waiting_on(state, task)
+    if pending:
+        return pending
+    if not task.get("launch") or task["status"] != "not-started":
+        return []
+    ranks = phase_rank(state)
+    mine = ranks.get(task["phase"], len(ranks))
+    earlier = [t for t in state["tasks"] if ranks.get(t["phase"], len(ranks)) < mine and t["status"] not in FINISHED]
+    if not earlier:
+        return []
+    first = min(ranks.get(t["phase"], len(ranks)) for t in earlier)
+    return [t for t in earlier if ranks.get(t["phase"], len(ranks)) == first]
+
+
+def yours_to_do(task):
+    return task.get("kind") == "decide" or not queue_mode(task)
+
+
+def station_state(state, task, stalled=None, queued=None):
+    stalled, queued = stalled or {}, queued or {}
+    status = task["status"]
+    if status in FINISHED:
+        return "done"
+    if status == "running":
+        return "stalled" if task["id"] in stalled else "running"
+    if held(task):
+        return "held"
+    if status in STUCK:
+        return status
+    if task["id"] in queued:
+        return "queued"
+    if blockers(state, task):
+        return "waiting"
+    return "needs-you" if yours_to_do(task) else "ready"
+
+
+def station_word(state, task, kind, stalled=None, queued=None):
+    worker = (task.get("launch") or {}).get("name")
+    if kind == "running":
+        return f"running, worker {worker}" if worker else "running"
+    if kind == "stalled":
+        return f"stalled: {(stalled or {})[task['id']]['reason']}"
+    if kind == "needs-you":
+        if task["status"] == "needs-you":
+            return "needs your approval"
+        return "needs your decision" if task.get("kind") == "decide" else "yours to do"
+    if kind == "held":
+        return hold_word(task["hold"])
+    if kind == "queued":
+        return f"queued, number {(queued or {})[task['id']]}"
+    if kind == "ready":
+        return "ready, nobody has started it"
+    return {"failed": "failed", "blocked": "blocked", "waiting": "waiting"}.get(kind, kind)
+
+
+def station_item(state, task, stalled=None, queued=None):
+    kind = station_state(state, task, stalled, queued)
+    return {"task": task["id"], "title": task["title"], "state": kind,
+            "word": station_word(state, task, kind, stalled, queued),
+            "worker": (task.get("launch") or {}).get("name"), "moving": kind in MOVING}
+
+
+def chain_roots(state, task, stalled=None, queued=None):
+    found, seen = [], {task["id"]}
+
+    def walk(current, path):
+        for blocker in blockers(state, current):
+            if blocker["id"] in seen:
+                continue
+            seen.add(blocker["id"])
+            kind = station_state(state, blocker, stalled, queued)
+            if kind == "waiting":
+                walk(blocker, path + [blocker["id"]])
+            else:
+                found.append((blocker, path + [blocker["id"]]))
+
+    walk(task, [])
+    found.sort(key=lambda pair: ROOT_ORDER.index(station_state(state, pair[0], stalled, queued)))
+    return found
+
+
+def joined(titles):
+    if len(titles) <= 2:
+        return " and ".join(titles)
+    return f"{', '.join(titles[:-1])} and {titles[-1]}"
+
+
+def unblock_text(task, root, direct, queued_start):
+    kind, title = root["state"], root["title"]
+    if kind not in MOVING:
+        return {"stalled": f"Needs {title}'s worker nudged or restarted.",
+                "needs-you": f"Needs you on {title}.",
+                "failed": f"Needs {title} fixed or restarted.",
+                "blocked": f"Needs {title} unblocked.",
+                "held": f"Needs the hold on {title} released.",
+                "ready": f"Needs {title} started."}[kind]
+    if len(root["path"]) == 1:
+        if queued_start:
+            return f"Starts automatically when {title} finishes."
+        if task.get("launch"):
+            return f"Can start the moment {title} finishes; its brief is already written."
+        if yours_to_do(task):
+            return f"Comes to you when {title} finishes."
+        return f"Becomes ready when {title} finishes; no worker brief is saved yet."
+    between = joined([d["title"] for d in direct])
+    then = ("It then starts automatically." if queued_start else "Its brief is already written." if task.get("launch")
+            else "Then it comes to you." if yours_to_do(task) else "No worker brief is saved yet.")
+    return f"Nothing to do yet: {title} is {kind}, then {between} {'has' if len(direct) == 1 else 'have'} to finish. {then}"
+
+
+def explain(state, task, stalled=None, queued=None):
+    stalled, queued = stalled or {}, queued or {}
+    kind = station_state(state, task, stalled, queued)
+    if kind in ("done", "running"):
+        return None
+    me = station_item(state, task, stalled, queued)
+    direct = [station_item(state, t, stalled, queued) for t in blockers(state, task)]
+    roots = [{**station_item(state, t, stalled, queued), "path": path} for t, path in chain_roots(state, task, stalled, queued)]
+    root = roots[0] if roots else None
+    queued_start = task["id"] in queued
+    also = f" It also waits on {joined([d['title'] for d in direct])}." if direct else ""
+    if kind == "held":
+        why = f"{hold_text(task['hold'])}.{also}"
+        unblock = "Starts automatically when the hold is released." if queued_start else "Can start when the hold is released."
+        line = hold_text(task["hold"])
+    elif kind == "stalled":
+        reason = stalled[task["id"]]["reason"]
+        why = f"Its worker {me['worker']} stopped: {reason}." if me["worker"] else f"Nobody is working on it: {reason}."
+        unblock = "Needs a nudge or a restart."
+        line = f"Stalled: {stalled[task['id']]['reason']}"
+    elif kind == "needs-you":
+        why = {"needs your approval": "It is waiting for your approval.",
+               "needs your decision": "It is your decision; no worker runs it."}.get(me["word"], "It is yours to do; no worker runs it.")
+        unblock = {"needs your approval": "Approve it here once it is done.",
+                   "needs your decision": "Make the call, then approve it here."}.get(me["word"], "Do it yourself, then mark it done.")
+        line = me["word"].capitalize()
+    elif kind in ("failed", "blocked"):
+        note = (task.get("note") or "").split(". ")[0].strip()
+        why = f"It {kind}{': ' + note if note else ''}."
+        unblock = "Needs a fix or a restart." if kind == "failed" else "Needs whatever blocks it cleared, then a resume."
+        line = f"{kind.capitalize()}{': ' + note if note else ''}"
+    elif kind == "queued" and not direct:
+        why = f"It is queued at number {queued[task['id']]}, waiting for a free worker slot."
+        unblock = "Starts automatically when a slot frees up."
+        line = f"Queued, number {queued[task['id']]}"
+    elif kind == "ready":
+        why = "Nothing blocks it, but nobody has started it."
+        unblock = "Needs Start worker." if task.get("launch") or queue_mode(task) else "Do it yourself, then mark it done."
+        line = "Ready, nobody has started it"
+    else:
+        first = direct[0]
+        if root is None or root["task"] == first["task"] and len(direct) == 1:
+            why = f"Waits on {first['title']} ({root['word'] if root else first['word']})."
+        elif len(root["path"]) > 1:
+            why = (f"Waits on {joined([d['title'] for d in direct])}, which "
+                   f"{'waits' if len(direct) == 1 else 'wait'} on {root['title']} ({root['word']}).")
+        else:
+            why = f"Waits on {joined([d['title'] for d in direct])}. The one to watch is {root['title']} ({root['word']})."
+        if queued_start:
+            why = f"Queued at number {queued[task['id']]}. {why}"
+        unblock = unblock_text(task, root, direct, queued_start) if root else "Starts when the stations it waits on finish."
+        short = root["word"].split(":")[0] if root else first["word"]
+        line = (f"Waits on {first['title']}, {short}" if root and root["task"] == first["task"]
+                else f"Waits on {first['title']}, behind {root['title']} ({short})" if root
+                else f"Waits on {first['title']}")
+    return {"state": kind, "why": why, "unblock": unblock, "line": line, "direct": direct, "roots": roots,
+            "root": root, "queued_start": queued_start}
+
+
+def explain_all(state, stalled=None, queued=None):
+    queued = queued if queued is not None else queued_ranks(state)
+    return {task["id"]: found for task in state["tasks"] for found in [explain(state, task, stalled, queued)] if found}
 
 
 def request_order(request):
@@ -1236,6 +1484,14 @@ def parser():
     place = launch.add_mutually_exclusive_group()
     place.add_argument("--worktree", help="repo to add the worker's worktree in")
     place.add_argument("--cwd")
+
+    hold = command("hold", cmd_hold, "hold a task for a reason other than a task it waits on")
+    hold.add_argument("task")
+    hold.add_argument("--reason", required=True, help="why it is held, shown on the map")
+    hold.add_argument("--on", help="the shared resource it waits for, for example 'the staging browser'")
+
+    release = command("release", cmd_release, "release a held task")
+    release.add_argument("task")
 
     request = command("request", cmd_request, "ask the build runner to act")
     request.add_argument("kind", help=" | ".join(REQUEST_KINDS))

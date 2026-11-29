@@ -34,9 +34,6 @@ DESCRIPTION_LIMIT = build_state.DESCRIPTION_LIMIT
 PROBE_MESSAGE_LIMIT = build_runner.PROBE_MESSAGE_LIMIT
 probe_message = build_runner.probe_message
 ACTIVITY = {"working": "working", "idle": "idle", "done": "finished", "blocked": "waiting for input", "error": "blocked"}
-WAITING_SHOWN = 4
-LOOK_WORDS = {"not-started": "to be built", "running": "to finish", "blocked": "to be unblocked",
-              "failed": "to be fixed", "needs-you": "to be approved"}
 STUCK_ACTIONS = ("approve", "resume", "restart")
 READY_ACTIONS = ("queue", "start")
 
@@ -123,16 +120,51 @@ def slot_count(health_by_build, limits):
     return {"running": len(rows) - stalled, "stalled": stalled, "slots": limits["total"]}
 
 
-def waiting_reason(state, task):
-    pending = build_state.waiting_on(state, task)
-    if pending:
-        return "waits on " + "; ".join(f"{t['title']} {LOOK_WORDS.get(t['status'], t['status'])}" for t in pending)
-    phase = build_state.earlier_phase_open(state, task)
-    return f"waits for line {phase} to finish" if phase else ""
+GROUP_ORDER = ("needs-you", "stalled", "failed", "blocked", "held", "ready", "queued", "running", "earlier")
+
+
+def group_label(root, hold=None):
+    title, kind = root["title"], root["state"]
+    if kind == "held":
+        return build_state.hold_heading(hold)
+    return {"running": f"Waiting on {title} (running)", "queued": f"Waiting on {title} (queued)",
+            "needs-you": f"Waiting on you: {title}", "stalled": f"Waiting on {title}, stalled",
+            "failed": f"Waiting on {title}, failed", "blocked": f"Waiting on {title}, blocked",
+            "ready": f"Waiting on {title} to be started"}.get(kind, "Waiting on earlier stations")
+
+
+def waiting_row(state, task, found):
+    head = (build_state.station_item(state, task) if found["state"] == "held"
+            else found["root"] or {"task": task["id"], "title": "earlier stations", "state": "earlier", "word": ""})
+    return {"build": state["build"], "project": state["title"], "task": task["id"], "title": task["title"],
+            "reason": found["line"], "why": found["why"], "unblock": found["unblock"],
+            "root": {key: head[key] for key in ("task", "title", "state", "word")},
+            "hold": task.get("hold") if found["state"] == "held" else None}
+
+
+def waiting_groups(rows, titles):
+    groups = {}
+    for row in rows:
+        key = (row["build"], row["root"]["task"])
+        group = groups.get(key)
+        if group is None:
+            root = row["root"]
+            group = groups[key] = {"build": row["build"], "project": titles[row["build"]], "task": root["task"],
+                                   "title": root["title"], "state": root["state"], "word": root["word"],
+                                   "label": group_label(root, row["hold"]), "action": root["state"] not in build_state.MOVING,
+                                   "reason": "", "items": []}
+        if row["hold"] and row["task"] == group["task"]:
+            group["reason"] = row["hold"]["reason"]
+            continue
+        group["items"].append({key: row[key] for key in ("build", "project", "task", "title", "reason", "why", "unblock")})
+    return sorted(groups.values(), key=lambda g: (GROUP_ORDER.index(g["state"]) if g["state"] in GROUP_ORDER else len(GROUP_ORDER),
+                                                  -len(g["items"])))
 
 
 def lanes_for(state, health, order, actions):
     build, title = state["build"], state["title"]
+    ranks = {r["task"]: rank for rank, (b, r) in enumerate(order, 1) if b == build}
+    explained = build_state.explain_all(state, stalled_of(health), ranks)
     base = lambda t: {"build": build, "project": title, "task": t["id"], "title": t["title"]}
     queued = {r["task"]: rank for rank, (b, r) in enumerate(order, 1) if b == build}
     running, stuck, ready, waiting = [], [], [], []
@@ -154,10 +186,8 @@ def lanes_for(state, health, order, actions):
                           "actions": ["approve"], "links": task.get("links", []), "can_resume": False})
         elif task["status"] == "not-started" and any(a in READY_ACTIONS for a in task_actions):
             ready.append({**base(task), "action": next(a for a in task_actions if a in READY_ACTIONS)})
-        elif task["status"] == "not-started" and task.get("kind") != "decide":
-            reason = waiting_reason(state, task)
-            if reason:
-                waiting.append({**base(task), "reason": reason})
+        elif task["status"] == "not-started" and explained.get(task["id"], {}).get("state") in ("waiting", "held"):
+            waiting.append(waiting_row(state, task, explained[task["id"]]))
     return {"running": running, "stuck": stuck, "ready": ready, "waiting": waiting}
 
 
@@ -179,7 +209,7 @@ def now_next(states, healths, order, only=None):
         found = lanes_for(state, health, order, build_state.available_actions(state, stalled_of(health)))
         for key, rows in found.items():
             lanes[key] += rows
-    lanes["waiting"] = lanes["waiting"][:WAITING_SHOWN]
+    lanes["waiting"] = waiting_groups(lanes["waiting"], {s["build"]: s["title"] for s in states})
     return lanes
 
 
@@ -236,6 +266,7 @@ def build_view(name, limits=None):
     healths = live_healths(states)
     health = healths[name] = worker_health(state)
     return {"state": state, "actions": build_state.available_actions(state, stalled_of(health)), "queued": queued,
+            "explain": build_state.explain_all(state, stalled_of(health), queued),
             "modes": modes, "workers": health, "status": project_status(state), "runner": runner_status(),
             "limits": limits, "slots": slot_count(healths, limits), "lanes": now_next(states, healths, order, name)}
 

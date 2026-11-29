@@ -23,7 +23,7 @@
 
   --bg:#FFFFFF;--surface:#FFFFFF;--surface-alt:#FAFAFB;--ink:#202124;--on-ink:#FFFFFF;--on-line:#FFFFFF;--soft:#62666D;--faint:#C9CCD1;--rail:#EEF0F2;
   --rail-ink:#4A4D52;--overlay:rgba(32,33,36,.35);--focus:#202124;
-  --stall:#E07A00;--fail:#D3261B;--you:#FFD23F;--you-ink:#202124;--you-wash:#FFF8DB;--ok:#2E8540;
+  --stall:#E07A00;--fail:#D3261B;--held:#4B3FB8;--you:#FFD23F;--you-ink:#202124;--you-wash:#FFF8DB;--ok:#2E8540;
   --track-unbuilt:#B9BDC3;--spur:#9AA0A6;--train:#202124;--train-light:#FFD23F;
   --line-1:#E2531B;--line-2:#1E5AA8;--line-3:#E9A100;--line-4:#2E8540;--line-5:#8E3A8C;--line-6:#0F8B8D;--line-7:#C2185B;--line-8:#6D4C41;
 }
@@ -31,7 +31,7 @@
   color-scheme:dark;
   --bg:#15171A;--surface:#1C1F23;--surface-alt:#22262B;--ink:#ECEDEF;--on-ink:#15171A;--on-line:#15171A;--soft:#A2A7AF;--faint:#3A3E45;--rail:#2A2E34;
   --rail-ink:#555A62;--overlay:rgba(0,0,0,.55);--focus:#ECEDEF;
-  --stall:#FF9A2E;--fail:#FF5A4E;--you:#FFD23F;--you-ink:#15171A;--you-wash:#3A3214;--ok:#4CC26A;
+  --stall:#FF9A2E;--fail:#FF5A4E;--held:#9A8CFF;--you:#FFD23F;--you-ink:#15171A;--you-wash:#3A3214;--ok:#4CC26A;
   --track-unbuilt:#4D525A;--spur:#6F757E;--train:#ECEDEF;--train-light:#FFD23F;
   --line-1:#FF7A45;--line-2:#5B9BF0;--line-3:#F5BC2E;--line-4:#4CC26A;--line-5:#C97BC6;--line-6:#38C2C4;--line-7:#F0629A;--line-8:#B08A7C;
 }
@@ -141,6 +141,9 @@ body.panel-open .layout{grid-template-columns:minmax(0,1fr) var(--poster-w)}
 .s-failed .dot::before,.s-failed .dot::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:2.5px;background:var(--bg);transform:translate(-50%,-50%) rotate(45deg)}
 .s-failed .dot::after{transform:translate(-50%,-50%) rotate(-45deg)}
 .s-failed .st{color:var(--fail)}
+.s-held .dot{border-color:var(--held);background:var(--held)}
+.s-held .dot::after{content:"";position:absolute;left:3px;right:3px;top:50%;height:3px;margin-top:-1.5px;background:var(--bg)}
+.s-held .st{color:var(--held)}
 .s-needs-you .dot{width:var(--dot-hub);height:var(--dot-hub);margin:0 0 0 2px;border-width:5px;background:var(--you)}
 .s-needs-you .card{background:var(--you-wash);padding:4px 8px 6px}
 .spur{display:flex;align-items:baseline;gap:var(--sp-2);font-size:var(--fs-sm);line-height:1.3;margin-top:var(--sp-1)}
@@ -158,6 +161,19 @@ body.panel-open .layout{grid-template-columns:minmax(0,1fr) var(--poster-w)}
 .stall-flag{fill:var(--bg);stroke:var(--stall);stroke-width:3}
 .stall-text{fill:var(--stall);font:var(--fw-heavy) 12px var(--font)}
 
+.chainbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);margin:var(--sp-5) 0 0;padding:var(--sp-2) 0 var(--sp-2) var(--sp-4);border-left:var(--line-heavy) solid var(--line);font-size:var(--fs-md)}
+.chainbar b{font-weight:var(--fw-heavy)}
+.chainbar .btn{padding:2px var(--sp-3);font-size:var(--fs-sm)}
+.plan .stn,.plan .trk,.plan .casing,.plan .trains g{transition:opacity var(--motion-panel) var(--motion-ease)}
+.plan.chaining .stn.off{opacity:.2}
+.plan.chaining .stn.off:hover,.plan.chaining .stn.off:focus-visible{opacity:.85}
+.plan.chaining .trk.off,.plan.chaining .casing.off,.plan.chaining .trains g.off{opacity:.12}
+.plan.chaining .trk.on{stroke-width:calc(var(--track-w) * 1.35)}
+.plan.chaining .trk.on.unbuilt{stroke:var(--ink)}
+.plan.chaining .stn.up .card,.plan.chaining .stn.down .card{background:var(--bg)}
+.rootflag{align-self:flex-start;margin-top:2px;padding:1px var(--sp-2);border:var(--line-rule) solid var(--ink);border-radius:var(--radius-pill);font-size:var(--fs-xs);font-weight:var(--fw-heavy);background:var(--bg)}
+.rootflag.act{background:var(--ink);color:var(--bg)}
+.chainrole{font-size:var(--fs-xs);font-weight:var(--fw-label);color:var(--soft)}
 .legend{display:flex;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);align-items:center;margin:var(--sp-5) 0 0 var(--gutter);font-size:var(--fs-sm)}
 .legend span{display:inline-flex;align-items:center;gap:var(--sp-2)}
 .legend .dot{margin:0;width:16px;height:16px;border-width:3.5px}
@@ -195,6 +211,22 @@ body.panel-open .layout{grid-template-columns:minmax(0,1fr) var(--poster-w)}
 .sec p{margin:0;font-size:var(--fs-md);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .sec p.why{white-space:normal}
 .why{font-size:var(--fs-sm);color:var(--soft);margin:var(--sp-2) 0 0}
+.whybox{padding:var(--sp-4) var(--sp-5);border-bottom:var(--line-rule) solid var(--ink);background:var(--surface-alt)}
+.whybox h3{margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft)}
+.whybox .because{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-strong);line-height:1.35;overflow-wrap:anywhere}
+.whybox .unblock{margin:var(--sp-3) 0 0;padding-left:var(--sp-3);border-left:5px solid var(--ink);font-size:var(--fs-md);line-height:1.45}
+.whybox.act .unblock{border-left-color:var(--you)}
+.whybox h4{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft)}
+.route{list-style:none;margin:0;padding:0;position:relative}
+.route li{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);gap:var(--sp-2);padding:0 0 var(--sp-3)}
+.route li:not(:last-child)::before{content:"";position:absolute;left:9px;top:16px;bottom:-2px;width:4px;background:var(--line)}
+.route li.dim:not(:last-child)::before{background:repeating-linear-gradient(var(--track-unbuilt) 0 6px,transparent 6px 11px)}
+.route .gl{margin-top:1px}
+.route button{all:unset;cursor:pointer;font-weight:var(--fw-strong);font-size:var(--fs-md);line-height:1.3;overflow-wrap:anywhere}
+.route button:hover{text-decoration:underline;text-underline-offset:3px}
+.route .w{display:block;font-size:var(--fs-sm);color:var(--soft);line-height:1.35;overflow-wrap:anywhere}
+.route .w b{color:var(--ink)}
+.route li.here>span:last-child{font-weight:var(--fw-heavy)}
 .alert{margin:var(--sp-3) var(--sp-5) 0;padding:var(--sp-3);border:var(--line-rule) dashed var(--stall);font-size:var(--fs-md)}
 .alert b{color:var(--stall)}
 .stops{list-style:none;margin:0;padding:0 0 0 4px;border-left:5px solid var(--line)}
@@ -259,20 +291,36 @@ dialog::backdrop{background:var(--overlay)}
 .gl.num{width:22px;height:22px;border-width:2.5px;border-color:var(--ink);font-size:11.5px}
 .gl.ready{border-color:var(--ink);border-width:2.5px}
 .gl.wait{border:2.5px dashed var(--track-unbuilt)}
+.gl.held{background:var(--held);border-color:var(--held)}
+.gl.held::after{content:"";position:absolute;left:2px;right:2px;top:50%;height:2.5px;margin-top:-1.25px;background:var(--bg)}
+.gl.fail{background:var(--fail);border-color:var(--fail);color:var(--on-ink)}
+.gl.fail::after{content:"✕";font-size:10px}
+.grp{display:flex;flex-direction:column;gap:var(--sp-1)}
+.grp .head{display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px var(--sp-2);align-items:start}
+.grp .head .gl{margin-top:2px;justify-self:center}
+.grp .head .tt{-webkit-line-clamp:3}
+.grp.act .head .tt{text-decoration:underline;text-decoration-color:var(--you);text-decoration-thickness:4px;text-underline-offset:2px}
+.grp .mt{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.grp .deps{list-style:none;margin:0 0 0 10px;padding:0;border-left:3px solid var(--rail-ink);display:flex;flex-direction:column;gap:3px}
+.grp .deps li{position:relative;padding-left:16px}
+.grp .deps li::before{content:"";position:absolute;left:0;top:.62em;width:10px;border-top:3px solid var(--rail-ink)}
+.grp .deps button{all:unset;cursor:pointer;font-size:var(--fs-sm);line-height:1.3;color:var(--rail-ink);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.grp .deps button:hover{color:var(--ink);text-decoration:underline}
+.grp .deps .more-deps{font-weight:var(--fw-label);color:var(--soft)}
 @keyframes ring{0%{box-shadow:0 0 0 0 rgba(255,210,63,.9)}70%{box-shadow:0 0 0 8px rgba(255,210,63,0)}100%{box-shadow:0 0 0 0 rgba(255,210,63,0)}}
 .it{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px var(--sp-2);align-items:start}
 .it .gl{margin-top:2px;justify-self:center}
 .it .links{grid-column:2 / 4}
-.it .go{all:unset;box-sizing:border-box;cursor:pointer;min-width:0;display:flex;flex-direction:column;gap:1px}
-.it .go:hover .tt{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}
-.it .go:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.it .tt{font-size:var(--fs-md);font-weight:var(--fw-strong);line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-.it .pj{font-size:var(--fs-xs);font-weight:var(--fw-label);color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.it .mt{font-size:var(--fs-sm);color:var(--soft);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .go,.grp .go{all:unset;box-sizing:border-box;cursor:pointer;min-width:0;display:flex;flex-direction:column;gap:1px}
+.it .go:hover .tt,.grp .go:hover .tt{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}
+.it .go:focus-visible,.grp .go:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.it .tt,.grp .tt{font-size:var(--fs-md);font-weight:var(--fw-strong);line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.it .pj,.grp .pj{font-size:var(--fs-xs);font-weight:var(--fw-label);color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .mt,.grp .mt{font-size:var(--fs-sm);color:var(--soft);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .it .mt b{color:var(--ink);font-weight:var(--fw-strong)}
 .it .ln{font-size:var(--fs-sm);line-height:1.3;color:var(--rail-ink);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .it .why{margin:0;color:var(--stall);font-size:var(--fs-sm);line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.it .acts{display:flex;gap:var(--sp-1);align-items:start}
+.it .acts{grid-column:2 / 4;display:flex;flex-wrap:wrap;gap:var(--sp-1);align-items:start}
 .it .btn{padding:3px var(--sp-3);font-size:var(--fs-sm)}
 .st-working{color:var(--ok)}.st-idle{color:var(--soft)}.st-waiting{color:var(--stall)}
 .more{all:unset;cursor:pointer;font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft);padding-left:30px}
@@ -293,6 +341,7 @@ dialog::backdrop{background:var(--overlay)}
 .legend .s-stalled .dot,.legend .s-queued .dot{width:18px;height:18px;margin:0;box-shadow:none}
 .legend .s-stalled .dot::after{font-size:11px}
 .legend .s-queued .dot::after{content:"1";font-size:10px}
+.legend .s-held .dot::after{left:2px;right:2px;height:2.5px;margin-top:-1.25px}
 .nn.home{position:static;margin:var(--sp-5) 0 0;padding:var(--sp-4) 0;border-top:var(--line-rule) solid var(--ink);box-shadow:none}
 
 @media (max-width:820px){
@@ -348,7 +397,7 @@ const POLL_MS = 2000;
 const LINE_COUNT = 8;
 const FAIL_END = "end";
 const LABEL = {planned: "Planned", queued: "Queued", running: "Running", stalled: "Stalled", built: "Built", deployed: "Deployed",
-  failed: "Failed", blocked: "Blocked", "needs-you": "Needs you", skipped: "Skipped"};
+  failed: "Failed", blocked: "Blocked", "needs-you": "Needs you", skipped: "Skipped", held: "Held"};
 const LAID = new Set(["built", "deployed", "running", "stalled", "needs-you", "failed", "blocked"]);
 const ACTION_LABEL = {start: "Start worker", queue: "Start worker", resume: "Nudge live worker", restart: "Restart worker",
   cancel: "Take out of queue", approve: "Hold to approve", "queue-deploy": "Hold to queue deploy"};
@@ -480,6 +529,7 @@ function resumeButton(item) {
 function stallOf(id) { const w = ui.view?.workers?.[id]; return w && w.stalled ? w : null; }
 function look(task) {
   if (task.status === "running") return stallOf(task.id) ? "stalled" : "running";
+  if (task.hold && !finished(task)) return "held";
   if (task.status === "not-started") return ui.view?.queued?.[task.id] ? "queued" : "planned";
   if (task.status === "done") return task.kind === "deploy" ? "deployed" : "built";
   return task.status;
@@ -492,12 +542,34 @@ function phaseList(state) {
   return ids.map((id, i) => ({id, n: i + 1, title: (titles[id] || id).replace(/^\d+\s*[·.:-]\s*/, ""), cls: lineClass(i)}));
 }
 function phaseOf(task) { return phaseList(ui.view.state).find(p => p.id === task.phase); }
-function waitingLine(task) {
-  const byId = tasksById();
-  const open = (task.after || []).filter(ref => byId[ref] && !finished(byId[ref]));
-  if (!open.length) return "Waits on an earlier line";
-  return open.length === 1 ? `Waits on ${byId[open[0]].title}` : `Waits on ${open.length} stations`;
+function explainOf(id) { return ui.view?.explain?.[id] || null; }
+function walk(start, next) {
+  const seen = new Set(), stack = [...next(start)];
+  while (stack.length) {
+    const id = stack.pop();
+    if (seen.has(id) || id === start) continue;
+    seen.add(id);
+    stack.push(...next(id));
+  }
+  return seen;
 }
+function chainOf(taskId) {
+  const tasks = ui.view?.state.tasks || [];
+  if (!taskId || !tasks.some(t => t.id === taskId)) return null;
+  const byId = tasksById();
+  const lineage = finished(byId[taskId]);
+  const after = id => (byId[id]?.after || []).filter(ref => byId[ref] && (lineage || !finished(byId[ref])));
+  const before = id => tasks.filter(t => (t.after || []).includes(id)).map(t => t.id);
+  const roots = new Map((explainOf(taskId)?.roots || []).map(r => [r.task, r]));
+  return {id: taskId, up: walk(taskId, after), down: walk(taskId, before), roots};
+}
+function chainRole(chain, id) {
+  if (!chain) return "";
+  return id === chain.id ? "here" : chain.up.has(id) ? "up" : chain.down.has(id) ? "down" : "off";
+}
+const GLYPH = {running: "gl run", queued: "gl num", "needs-you": "gl you", stalled: "gl stall", failed: "gl fail", blocked: "gl stall",
+  held: "gl held", ready: "gl ready", waiting: "gl wait", earlier: "gl wait"};
+function glyph(stateName, text) { return el("span", {class: GLYPH[stateName] || "gl wait", "aria-hidden": "true"}, text || null); }
 function reachable(byId, from, target, seen = new Set()) {
   for (const ref of byId[from]?.after || []) {
     if (ref === target) return true;
@@ -625,11 +697,11 @@ function laneItem(item, glyph, lines, acts, home, links) {
     acts && acts.length ? el("span", {class: "acts"}, acts) : el("span"),
     linkRow(links));
 }
-function lane(key, title, glyph, items, render, empty) {
+function lane(key, title, glyph, items, render, empty, count) {
   const open = ui.expanded[key];
   const shown = open ? items : items.slice(0, LANE_SHOWN);
   return el("section", {class: "lane", "aria-label": title},
-    el("header", {}, glyph, el("b", {}, title), el("span", {class: "n"}, items.length)),
+    el("header", {}, glyph, el("b", {}, title), el("span", {class: "n"}, count ?? items.length)),
     items.length ? el("ol", {}, shown.map(render)) : el("p", {class: "none"}, empty),
     items.length > LANE_SHOWN ? el("button", {type: "button", class: "more", onclick: () => { ui.expanded[key] = !open; renderStrip(); }},
       open ? "Show fewer" : `${items.length - LANE_SHOWN} more`) : null);
@@ -651,9 +723,26 @@ function strip(lanes, home) {
       : laneItem(r, el("span", {class: "gl ready", "aria-hidden": "true"}), [el("span", {class: "mt"}, "ready, not queued")],
         [el("button", {type: "button", class: "btn", onclick: () => press(r.action, r)}, r.action === "start" ? "Start" : "Queue")], home),
       "The queue is empty and nothing is ready."),
-    lane("waiting", "Waiting on", el("span", {class: "gl wait"}), lanes.waiting, r => laneItem(r, el("span", {class: "gl wait", "aria-hidden": "true"}),
-      [el("span", {class: "mt"}, r.reason)], null, home), "Nothing is waiting."));
+    lane("waiting", "Waiting on", el("span", {class: "gl wait"}), lanes.waiting, g => waitGroup(g, home), "Nothing is waiting.",
+      lanes.waiting.reduce((n, g) => n + g.items.length + (g.state === "held" ? 1 : 0), 0)));
 }
+function waitGroup(g, home) {
+  const detail = g.state === "held" ? `${g.title}${g.reason ? `: ${g.reason}` : ""}`
+    : g.state === "earlier" ? "" : g.word.replace(/^(running|stalled|queued), /, "").replace(/^stalled: /, "");
+  return el("li", {class: `grp${g.action ? " act" : ""}`},
+    el("div", {class: "head"}, glyph(g.state),
+      el("button", {type: "button", class: "go", onclick: () => focusStation(g), title: g.state === "earlier" ? g.label : `Show ${g.title} on the map`},
+        home ? el("span", {class: "pj"}, g.project) : null,
+        el("span", {class: "tt"}, g.label),
+        detail ? el("span", {class: "mt", title: detail}, detail) : null)),
+    g.items.length ? el("ul", {class: "deps", "aria-label": `${g.items.length} waiting on it`},
+      (ui.expanded[groupKey(g)] ? g.items : g.items.slice(0, DEPS_SHOWN)).map(i =>
+        el("li", {}, el("button", {type: "button", title: `${i.why}\n${i.unblock}`, onclick: () => focusStation(i)}, i.title))),
+      g.items.length > DEPS_SHOWN ? el("li", {}, el("button", {type: "button", class: "more-deps", onclick: () => { ui.expanded[groupKey(g)] = !ui.expanded[groupKey(g)]; renderStrip(); }},
+        ui.expanded[groupKey(g)] ? "Show fewer" : `and ${g.items.length - DEPS_SHOWN} more`)) : null) : null);
+}
+const DEPS_SHOWN = 3;
+function groupKey(g) { return `deps:${g.build}:${g.task}`; }
 function renderStrip() {
   const host = $("nn");
   const lanes = ui.route.name === "project" ? ui.view?.lanes : ui.ws?.lanes;
@@ -681,16 +770,23 @@ function stationNode(task, phase) {
   const queued = ui.view.queued?.[task.id];
   const blocked = ui.view.actions.blocked?.[task.id];
   const worker = task.launch?.name;
-  const summary = stall ? `Stalled: ${stall.reason}` : firstSentence(task.note) || firstSentence(task.description);
+  const exp = explainOf(task.id);
+  const waits = exp && ["planned", "queued", "held"].includes(state);
+  const summary = stall ? `Stalled: ${stall.reason}` : waits ? exp.line : firstSentence(task.note) || firstSentence(task.description);
+  const chain = ui.chain;
+  const role = chainRole(chain, task.id);
+  const root = chain?.roots.get(task.id);
   const meta = queued ? `number ${queued} in the queue`
-    : state === "planned" && blocked ? waitingLine(task)
+    : state === "planned" && blocked && !exp ? "waits on an earlier line"
     : worker && ["running", "stalled", "failed", "blocked"].includes(state) ? worker
     : clock(task.updated_at);
-  const tip = [task.title, LABEL[state], stall ? stall.reason : "", task.note || task.description || ""].filter(Boolean).join("\n");
-  const node = el("button", {type: "button", class: `stn s-${state} ${phase.cls}${ui.route.task === task.id ? " is-open" : ""}`,
+  const tip = [task.title, LABEL[state], stall ? stall.reason : "", exp ? exp.why : "", task.note || task.description || ""].filter(Boolean).join("\n");
+  const node = el("button", {type: "button", class: `stn s-${state} ${phase.cls}${ui.route.task === task.id ? " is-open" : ""}${role ? ` ${role}` : ""}`,
       "data-id": task.id, title: tip, "aria-label": `${task.title}, ${LABEL[state]}`, onclick: () => go(projectHref(ui.view.state.build, task.id))},
     el("span", {class: "dot", "aria-hidden": "true", "data-q": queued || null}),
     el("span", {class: "card"},
+      root ? el("span", {class: `rootflag${root.moving ? "" : " act"}`}, root.moving ? "Root, moving" : "Root, needs action") : null,
+      role === "up" && !root ? el("span", {class: "chainrole"}, "Upstream") : role === "down" ? el("span", {class: "chainrole"}, "Waits on it") : null,
       el("h3", {}, task.title),
       summary ? el("span", {class: "sum"}, summary) : null,
       el("span", {class: "st"}, LABEL[state], meta ? el("em", {}, meta) : null),
@@ -717,7 +813,9 @@ function renderMap(host) {
       el("button", {class: "btn pri", type: "button", onclick: () => go(`#/p/${encodeURIComponent(state.build)}/new`)}, "Add station")));
     return;
   }
-  const plan = el("div", {class: "plan"});
+  ui.chain = chainOf(ui.route.task);
+  if (ui.chain) host.append(chainBar(ui.chain));
+  const plan = el("div", {class: `plan${ui.chain ? " chaining" : ""}`});
   host.append(plan);
   const cols = columnsFor(plan.clientWidth || host.clientWidth);
   plan.style.setProperty("--cols", cols);
@@ -748,6 +846,21 @@ function renderMap(host) {
   ui.lastStates = Object.fromEntries(state.tasks.map(t => [t.id, look(t)]));
 }
 
+function chainBar(chain) {
+  const byId = tasksById();
+  const exp = explainOf(chain.id);
+  const root = exp?.root;
+  return el("div", {class: `chainbar ${phaseOf(byId[chain.id]).cls}`},
+    el("span", {}, el("b", {}, byId[chain.id].title), `: ${chain.up.size} upstream, ${chain.down.size} waiting on it.`,
+      root ? ` Root: ${root.title}, ${root.moving ? "moving" : "needs action"}.` : ""),
+    el("button", {type: "button", class: "btn", onclick: closePanel}, "Show whole map"));
+}
+function onChain(chain, from, to) {
+  if (!chain) return true;
+  const upside = id => id === chain.id || chain.up.has(id);
+  const downside = id => id === chain.id || chain.down.has(id);
+  return (upside(from) && upside(to)) || (downside(from) && downside(to));
+}
 function chamfer(points) {
   const c = cssNum("--chamfer");
   const pts = points.filter((p, i) => i === 0 || p[0] !== points[i - 1][0] || p[1] !== points[i - 1][1]);
@@ -798,9 +911,10 @@ function drawTracks(plan, wires, trains, rows, nodes) {
       pts = [[a.x, a.y], [a.x, out], [channel, out], [channel, into], [b.x, into], [b.x, b.y]];
     }
     const back = b.row <= a.row;
-    const cls = `trk ${b.phase.cls}${LAID.has(look(target)) ? "" : " unbuilt"}${back ? " back" : ""}${b.row - a.row > 1 || back ? " thin" : ""}`;
+    const lit = ui.chain ? (onChain(ui.chain, fromId, toId) ? " on" : " off") : "";
+    const cls = `trk ${b.phase.cls}${LAID.has(look(target)) ? "" : " unbuilt"}${back ? " back" : ""}${b.row - a.row > 1 || back ? " thin" : ""}${lit}`;
     const d = chamfer(pts);
-    casings.push(svg("path", {d, class: "casing"}));
+    casings.push(svg("path", {d, class: `casing${lit}`}));
     const path = svg("path", {d, class: cls, id: `trk-${toId}-${fromId}`});
     tracks.push(path);
     (incoming[toId] = incoming[toId] || []).push(path);
@@ -811,7 +925,7 @@ function drawTracks(plan, wires, trains, rows, nodes) {
     const b = box[t.id];
     const d = `M${b.x} ${b.dotTop - rowGap * .7} L${b.x} ${b.y}`;
     casings.push(svg("path", {d, class: "casing"}));
-    const path = svg("path", {d, class: `trk ${b.phase.cls}`, id: `trk-${t.id}-stub`});
+    const path = svg("path", {d, class: `trk ${b.phase.cls}${ui.chain ? (chainRole(ui.chain, t.id) === "off" ? " off" : " on") : ""}`, id: `trk-${t.id}-stub`});
     tracks.push(path);
     incoming[t.id] = [path];
   }
@@ -822,8 +936,9 @@ function drawTracks(plan, wires, trains, rows, nodes) {
   for (const t of state.tasks) {
     const s = look(t), paths = incoming[t.id];
     if (!paths) continue;
+    const dim = ui.chain && chainRole(ui.chain, t.id) === "off" ? "off" : "";
     if (s === "running") for (const path of paths) {
-      const g = svg("g");
+      const g = svg("g", {class: dim});
       g.append(svg("rect", {x: -9, y: -5, width: 18, height: 10, rx: 5, class: "train-body"}), svg("rect", {x: -6, y: -2, width: 12, height: 4, rx: 2, class: "train-light"}));
       if (reduced) {
         const pt = path.getPointAtLength(path.getTotalLength() * .7);
@@ -840,7 +955,7 @@ function drawTracks(plan, wires, trains, rows, nodes) {
     if (s === "stalled") {
       const path = paths[paths.length - 1];
       const pt = path.getPointAtLength(path.getTotalLength() * .6);
-      const g = svg("g", {transform: `translate(${pt.x} ${pt.y})`});
+      const g = svg("g", {transform: `translate(${pt.x} ${pt.y})`, class: dim});
       const text = svg("text", {x: 0, y: 4.5, "text-anchor": "middle", class: "stall-text"});
       text.textContent = "!";
       g.append(svg("rect", {x: -6, y: -11, width: 12, height: 22, rx: 6, class: "stall-flag"}), text);
@@ -851,12 +966,13 @@ function drawTracks(plan, wires, trains, rows, nodes) {
 }
 
 function legend() {
-  const dots = ["built", "deployed", "running", "queued", "planned", "stalled", "blocked", "failed", "needs-you"];
+  const dots = ["built", "deployed", "running", "queued", "planned", "held", "stalled", "blocked", "failed", "needs-you"];
   return el("div", {class: "legend"},
     dots.map(s => el("span", {class: `s-${s}`}, el("span", {class: "dot", "aria-hidden": "true"}), LABEL[s])),
     el("span", {}, el("span", {class: "swatch", "aria-hidden": "true"}), "Track laid"),
     el("span", {}, el("span", {class: "swatch unbuilt", "aria-hidden": "true"}), "Dashed: not built yet"),
-    el("span", {}, "↺ goes back"), el("span", {}, "■ stops and reports"));
+    el("span", {}, "↺ goes back"), el("span", {}, "■ stops and reports"),
+    el("span", {}, "Select a station to trace what it waits on"));
 }
 
 function renderList(host) {
@@ -1018,10 +1134,10 @@ function poster(task) {
       el("div", {}, el("small", {}, "Worker"), el("b", {}, task.launch ? task.launch.name : "None attached")),
       el("div", {}, el("small", {}, "Kind"), el("b", {}, kind))),
     linkRow(task.links),
-    stall ? el("div", {class: "alert"}, el("b", {}, "Stalled. "), stall.reason, el("div", {class: "why"}, "The station says Running but no worker is working on it. Use Resume worker to copy a prompt that restarts it.")) : null,
+    whyBox(task),
     actions.filter(a => SEALED.has(a)).map(a => sealCard(a, task, warning)),
     plain.length || blocked ? el("div", {class: "sec"}, el("h4", {}, "Actions"), el("div", {class: "btns"}, plain),
-      blocked && !finished(task) ? el("p", {class: "why"}, blocked) : null) : null,
+      blocked && !finished(task) && !explainOf(task.id) ? el("p", {class: "why"}, blocked) : null) : null,
     (task.after || []).length ? el("div", {class: "sec"}, el("h4", {}, "Arrives after"), el("ul", {class: "stops"}, task.after.map(ref => {
       const d = byId[ref];
       return el("li", {}, d ? el("button", {type: "button", onclick: () => go(projectHref(v.state.build, ref))}, d.title) : `${ref} (removed)`,
@@ -1049,6 +1165,33 @@ function poster(task) {
   ];
 }
 
+function routeStep(item, here) {
+  const v = ui.view;
+  return el("li", {class: `${here ? "here" : ""}${item.moving || here ? "" : " dim"}`}, glyph(item.state),
+    el("span", {}, here ? el("span", {}, item.title)
+      : el("button", {type: "button", onclick: () => go(projectHref(v.state.build, item.task))}, item.title),
+      el("span", {class: "w"}, here ? "this station" : item.word)));
+}
+function whyBox(task) {
+  const exp = explainOf(task.id);
+  if (!exp) return null;
+  const byId = tasksById();
+  const items = Object.fromEntries([...exp.direct, ...exp.roots].map(i => [i.task, i]));
+  const root = exp.root;
+  const path = root ? root.path.map(id => items[id] || {task: id, title: byId[id]?.title || id, state: "waiting", word: "waiting", moving: true}) : [];
+  const onPath = new Set(path.map(i => i.task));
+  const others = exp.direct.filter(d => !onPath.has(d.task));
+  const otherRoots = exp.roots.slice(1).filter(r => !onPath.has(r.task));
+  const act = root ? !root.moving : exp.state !== "queued";
+  return el("section", {class: `whybox${act ? " act" : ""}`, "aria-label": "Why isn't this running?"},
+    el("h3", {}, "Why isn't this running?"),
+    el("p", {class: "because"}, exp.why),
+    path.length ? [el("h4", {}, path.length > 1 ? "Chain to the root" : "Waits on"),
+      el("ol", {class: "route"}, routeStep({title: task.title, state: exp.state}, true), path.map(i => routeStep(i, false)))] : null,
+    others.length ? [el("h4", {}, "Also waits on"), el("ol", {class: "route"}, others.map(i => routeStep(i, false)))] : null,
+    otherRoots.length ? [el("h4", {}, "Other roots"), el("ol", {class: "route"}, otherRoots.map(i => routeStep(i, false)))] : null,
+    el("p", {class: "unblock"}, el("b", {}, act ? "Needs action. " : "Moving. "), exp.unblock));
+}
 function sealCard(action, task, warning) {
   const deploy = action === "queue-deploy";
   const dest = deploy ? el("input", {type: "text", maxlength: "200", value: task.destination || "", placeholder: "Where it deploys, for example the UAT2 test service", "aria-label": "Destination"}) : null;
