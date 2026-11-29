@@ -492,6 +492,8 @@ class Runner:
         task = next((t for t in (state or {}).get("tasks", []) if t["id"] == request["task"]), None)
         if task is None:
             return True
+        if build_state.held(task):
+            return False
         if request["kind"] == "start" or request.get("mode") == "deploy":
             return build_state.is_ready(state, task)
         return build_state.after_done(state, task)

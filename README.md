@@ -10,6 +10,7 @@ The screenshot is the bundled fictional demo project. The top band lists what is
 
 - Tracks builds as plain JSON files, with locking, history and a trash you can restore from.
 - Draws stations by status: built, running, stalled, failed, waiting on an approval.
+- Explains every station that isn't running: what it waits on, that item's own status, the first item in the chain that needs action, and what unblocks it. The Waiting column groups stations by that root, and selecting a station on the map highlights its chain.
 - Lets people press Start, Queue, Resume, Restart and Approve. A runner acts on those requests.
 - Seals approvals and deploy requests. The app signs them with a key that exists only in the running server, so an agent cannot approve its own work from the CLI.
 - Reads each linked worker's screen, finds its final `result:`, `needs input:` or `failed:` line, and records it on the station.
@@ -47,8 +48,12 @@ python3 -m build_control state init my-build --title "My build" --customer infra
 python3 -m build_control state add my-build design --phase plan --phase-title Plan --title "Draft the design"
 python3 -m build_control state set my-build design done --note "result: draft written"
 python3 -m build_control state link my-build design https://github.com/example-org/repo/pull/1 --label "PR #1"
+python3 -m build_control state hold my-build design --reason "another check is using the browser" --on "the staging browser"
+python3 -m build_control state release my-build design
 python3 -m build_control state show my-build
 ```
+
+A hold stops a station for a reason that isn't another station, such as a shared resource. A held station can't start or queue, a start request already waiting stays queued until the hold is released, and the map shows it as Held.
 
 `--customer` is the client key a build serves, or `infra` for internal work. A build serves one client, so two clients never share a worker's context.
 

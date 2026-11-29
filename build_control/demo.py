@@ -38,6 +38,7 @@ def seed():
     state.add_comment(BUILD, "order-form", "Keep the pickup picker to 15 minute slots.", BY)
     state.attach_worker(BUILD, "payment-stub", "demo-payment-stub", BY)
     state.set_task(BUILD, "payment-stub", "failed", note="failed: the sandbox rejected the test card", by=BY)
+    state.hold_task(BUILD, "staging-check", "two checks tried to drive the same staging browser", "the staging browser", by=BY)
     folder = workers.workers_dir()
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{WORKER}.json").write_text(json.dumps({"state": "live", "status": {"state": "working", "msg": ""}}) + "\n")
