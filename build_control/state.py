@@ -1,0 +1,1274 @@
+#!/usr/bin/env python3
+import argparse
+import contextlib
+import datetime
+import fcntl
+import json
+import os
+import pathlib
+import re
+import sys
+import tempfile
+
+from . import workers
+
+SCHEMA = "build-state/2"
+STATUSES = ("not-started", "running", "done", "failed", "blocked", "needs-you", "skipped")
+ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+FILE_MODE = 0o644
+TOP_LEVEL = {"build": str, "title": str, "revision": int, "updated_at": str, "phases": list, "tasks": list,
+             "history": list}
+TASK_KEYS = ("id", "phase", "title", "status", "updated_at", "updated_by")
+REQUEST_KEYS = ("id", "kind", "by", "at", "state")
+REQUEST_KINDS = ("approve", "start", "resume", "restart", "queue")
+REQUEST_STATES = ("pending", "running", "done", "failed", "cancelled")
+QUEUED_KINDS = ("start", "queue")
+DEPLOY_KINDS = ("deploy", "promote", "release", "rollout")
+NEVER_QUEUE_KINDS = ("message", "decide", "delete")
+DEPLOY_WORDS = re.compile(r"\b(deploy\w*|promot\w*|release\w*|roll[\s-]?out\w*|go[\s-]live|production)\b", re.I)
+NEVER_QUEUE_WORDS = re.compile(r"\b(messag\w*|email\w*|notify\w*|delet\w*|drop\w*|purg\w*)\b", re.I)
+QUEUE_MODES = ("build", "deploy")
+INFRA = "infra"
+ACTIVE_REQUEST_STATES = ("pending", "running")
+FINISHED = ("done", "skipped")
+BILLINGS = ("api", "sub")
+WORKER_NAME_PATTERN = re.compile(r"[a-z0-9_-]{1,32}")
+CUSTOMER_KEY_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+COLUMNS = ("planned", "queued", "running", "built", "deployed", "blocked")
+STUCK = ("blocked", "failed", "needs-you")
+META_KEYS = ("title", "customer", "goal", "plan", "now")
+SLUG_LENGTH = 48
+FAIL_END = "end"
+TRASH = "trash"
+TRASH_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}(~[a-z0-9][a-z0-9-]{0,63})?~\d{8}T\d{12}")
+EDITABLE = ("title", "description", "after", "phase", "phase_title", "fail", "kind", "destination")
+DESCRIPTION_LIMIT = 4_000
+COMMENT_LIMIT = 4_000
+FAIL_LIMIT = 200
+LINK_LIMIT = 8
+URL_RE = re.compile(r"https?://[^\s<>\"'│)\]]+")
+PR_URL_RE = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/(\d+)")
+LOCAL_HTML_RE = re.compile(r"(?<![\w/.])((?:~|/(?:Users|home)/[\w.-]+)/[^\s<>\"'│]*\.html)(?![\w/])")
+
+
+class BuildStateError(Exception):
+    pass
+
+
+def state_dir():
+    override = os.environ.get("BUILD_STATE_DIR")
+    return pathlib.Path(override).expanduser() if override else workers.home() / "builds"
+
+
+def now_iso():
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def default_by():
+    return os.environ.get("BUILD_STATE_BY") or "unknown"
+
+
+def checked_id(kind, value):
+    if not ID_PATTERN.fullmatch(value):
+        raise BuildStateError(f"bad {kind} id {value!r}: use 1 to 64 of a-z 0-9 -, starting with a letter or digit")
+    return value
+
+
+def checked_status(value):
+    if value not in STATUSES:
+        raise BuildStateError(f"unknown status {value!r}: use one of {', '.join(STATUSES)}")
+    return value
+
+
+def checked_customer(value):
+    if value is not None and value != INFRA and not CUSTOMER_KEY_PATTERN.fullmatch(value):
+        raise BuildStateError(f"bad customer {value!r}: use a client key (letters, digits, - and _) or {INFRA}")
+    return value
+
+
+def build_path(build):
+    return state_dir() / f"{checked_id('build', build)}.json"
+
+
+@contextlib.contextmanager
+def locked(build, create=False):
+    path = build_path(build)
+    if create:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    elif not path.exists():
+        raise BuildStateError(f"unknown build {build!r}: no {path}")
+    with open(path.with_name(path.name + ".lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield path
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def read_state(path, build):
+    if not path.exists():
+        raise BuildStateError(f"unknown build {build!r}: no {path}")
+    try:
+        state = json.loads(path.read_text())
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise BuildStateError(f"build file {path} is not valid JSON: {exc}") from exc
+    if not isinstance(state, dict):
+        raise BuildStateError(f"build file {path} holds a {type(state).__name__}, expected an object")
+    if state.get("schema") != SCHEMA:
+        raise BuildStateError(f"build file {path} has schema {state.get('schema')!r}, expected {SCHEMA}")
+    for key, kind in TOP_LEVEL.items():
+        if not isinstance(state.get(key), kind):
+            raise BuildStateError(f"build file {path} has no valid {key!r}")
+    for task in state["tasks"]:
+        if not isinstance(task, dict) or any(not isinstance(task.get(key), str) for key in TASK_KEYS):
+            raise BuildStateError(f"build file {path} has a task missing one of {', '.join(TASK_KEYS)}")
+    requests = state.get("requests", [])
+    if not isinstance(requests, list) or any(not valid_request(r) for r in requests):
+        raise BuildStateError(f"build file {path} has a request missing one of {', '.join(REQUEST_KEYS)} or task")
+    return state
+
+
+def valid_request(request):
+    return (isinstance(request, dict) and all(isinstance(request.get(key), str) for key in REQUEST_KEYS)
+            and (request.get("task") is None or isinstance(request["task"], str)))
+
+
+def write_state(path, state):
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".tmp")
+    try:
+        os.fchmod(fd, FILE_MODE)
+        with os.fdopen(fd, "w") as handle:
+            json.dump(state, handle, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
+        raise
+
+
+def find_task(state, task_id):
+    for task in state["tasks"]:
+        if task["id"] == task_id:
+            return task
+    raise BuildStateError(f"unknown task {task_id!r} in build {state['build']!r}")
+
+
+def commit(path, state, at, entry):
+    state["revision"] += 1
+    state["updated_at"] = at
+    state["history"].append({"at": at, **entry})
+    write_state(path, state)
+    return state["revision"]
+
+
+def mutate(build, change):
+    with locked(build) as path:
+        state = read_state(path, build)
+        at = now_iso()
+        entry, message = change(state, at)
+        revision = commit(path, state, at, entry)
+    return f"ok {build} r{revision}: {message}"
+
+
+def slug(text, fallback):
+    words = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return words[:SLUG_LENGTH].rstrip("-") or fallback
+
+
+def create_build(build, title, customer=None, goal="", plan=None, now="", by=None):
+    checked_customer(customer)
+    with locked(build, create=True) as path:
+        if path.exists():
+            raise BuildStateError(f"build {build!r} already exists at {path}")
+        at = now_iso()
+        state = {
+            "schema": SCHEMA,
+            "build": build,
+            "title": title,
+            "revision": 0,
+            "updated_at": at,
+            "now": now or "",
+            "customer": customer,
+            "goal": goal or "",
+            "plan": plan,
+            "archived": False,
+            "phases": [],
+            "tasks": [],
+            "history": [],
+        }
+        revision = commit(path, state, at, {"by": by or default_by(), "event": "init"})
+    return f"ok {build} r{revision}: created {path}"
+
+
+def cmd_init(args):
+    return create_build(args.build, args.title, args.customer, args.goal, args.plan, args.now, args.by)
+
+
+def free_task_id(state, title):
+    base = slug(title, "task")
+    taken = {task["id"] for task in state["tasks"]}
+    candidate, number = base, 2
+    while candidate in taken:
+        candidate = f"{base[:SLUG_LENGTH - len(str(number)) - 1]}-{number}"
+        number += 1
+    return candidate
+
+
+def add_task(build, title, phase, task_id=None, phase_title=None, owner=None, kind=None, destination=None,
+             after=(), by=None, description=None, fail=None, strict=False):
+    by = by or default_by()
+    title = (title or "").strip()
+    if not title:
+        raise BuildStateError("a task needs a title")
+    if task_id is not None:
+        checked_id("task", task_id)
+    phase_id = checked_id("phase", phase)
+    after = [checked_id("task", ref) for ref in after]
+    added = {}
+
+    def change(state, at):
+        if state.get("archived"):
+            raise BuildStateError(f"build {build!r} is archived; restore it to add tasks")
+        new_id = task_id or free_task_id(state, title)
+        if new_id in after:
+            raise BuildStateError(f"task {new_id!r} cannot come after itself")
+        if any(task["id"] == new_id for task in state["tasks"]):
+            raise BuildStateError(f"task {new_id!r} already exists in build {build!r}")
+        if strict:
+            checked_refs(state, after)
+        failure = checked_fail(state, fail, new_id)
+        if not any(phase["id"] == phase_id for phase in state["phases"]):
+            state["phases"].append({"id": phase_id, "title": phase_title or phase_id})
+        task = {"id": new_id, "phase": phase_id, "title": title, "status": "not-started"}
+        if owner:
+            task["owner"] = owner
+        if kind:
+            task["kind"] = kind
+        if destination:
+            task["destination"] = destination
+        if after:
+            task["after"] = after
+        if description and description.strip():
+            task["description"] = checked_text("description", description, DESCRIPTION_LIMIT)
+        if failure:
+            task["fail"] = failure
+        task.update(updated_at=at, updated_by=by, status_at=at)
+        state["tasks"].append(task)
+        added.update(task)
+        entry = {"by": by, "event": "add", "task": new_id, "from": None, "to": "not-started"}
+        return entry, f"added {new_id} to {phase_id}"
+
+    message = mutate(build, change)
+    return message, added
+
+
+def cmd_add(args):
+    fail = {"label": args.fail, "next": args.fail_next or FAIL_END} if args.fail else None
+    message, _ = add_task(args.build, args.title, args.phase, args.task, args.phase_title, args.owner, args.kind,
+                          args.destination, args.after, args.by, args.description, fail)
+    return message
+
+
+def checked_text(name, value, limit):
+    if not isinstance(value, str):
+        raise BuildStateError(f"{name} must be text")
+    value = value.strip()
+    if len(value) > limit:
+        raise BuildStateError(f"{name} is longer than {limit} characters")
+    return value
+
+
+def checked_refs(state, refs):
+    known = {task["id"] for task in state["tasks"]}
+    missing = [ref for ref in refs if ref not in known]
+    if missing:
+        raise BuildStateError(f"unknown task {', '.join(missing)} in after: pick tasks in build {state['build']!r}")
+
+
+def checked_fail(state, fail, task_id):
+    if fail is None:
+        return None
+    if not isinstance(fail, dict):
+        raise BuildStateError("fail must be an object with label and next")
+    label = checked_text("failure path", fail.get("label") or "", FAIL_LIMIT)
+    if not label:
+        return None
+    target = fail.get("next") or FAIL_END
+    if target != FAIL_END and target != task_id and target not in {task["id"] for task in state["tasks"]}:
+        raise BuildStateError(f"failure path goes back to unknown task {target!r}: use a task id or {FAIL_END}")
+    return {"label": label, "next": target}
+
+
+def depends_on(state, task_id, target):
+    after = {task["id"]: task.get("after", []) for task in state["tasks"]}
+    seen, stack = set(), list(after.get(task_id, []))
+    while stack:
+        ref = stack.pop()
+        if ref == target:
+            return True
+        if ref not in seen:
+            seen.add(ref)
+            stack.extend(after.get(ref, []))
+    return False
+
+
+def edit_task(build, task_id, changes, by=None):
+    unknown = set(changes) - set(EDITABLE)
+    if unknown:
+        raise BuildStateError(f"cannot edit {', '.join(sorted(unknown))}: use {', '.join(EDITABLE)}")
+    by = by or default_by()
+
+    def change(state, at):
+        if state.get("archived"):
+            raise BuildStateError(f"build {build!r} is archived; restore it to edit tasks")
+        task = find_task(state, task_id)
+        done = []
+        if "title" in changes:
+            title = checked_text("title", changes["title"] or "", 200)
+            if not title:
+                raise BuildStateError("a task needs a title")
+            task["title"] = title
+            done.append("title")
+        if "description" in changes:
+            text = checked_text("description", changes["description"] or "", DESCRIPTION_LIMIT)
+            if text:
+                task["description"] = text
+            else:
+                task.pop("description", None)
+            done.append("description")
+        if "after" in changes:
+            refs = changes["after"] or []
+            if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
+                raise BuildStateError("after must be a list of task ids")
+            refs = list(dict.fromkeys(refs))
+            if task_id in refs:
+                raise BuildStateError(f"task {task_id!r} cannot come after itself")
+            checked_refs(state, refs)
+            looped = [ref for ref in refs if depends_on(state, ref, task_id)]
+            if looped:
+                raise BuildStateError(f"{', '.join(looped)} already comes after {task_id}; that would make a loop")
+            if refs:
+                task["after"] = refs
+            else:
+                task.pop("after", None)
+            done.append("after")
+        if "phase" in changes and changes["phase"]:
+            phase_id = checked_id("phase", changes["phase"])
+            if not any(phase["id"] == phase_id for phase in state["phases"]):
+                state["phases"].append({"id": phase_id, "title": changes.get("phase_title") or phase_id})
+            task["phase"] = phase_id
+            done.append("phase")
+        if "fail" in changes:
+            failure = checked_fail(state, changes["fail"], task_id)
+            if failure:
+                task["fail"] = failure
+            else:
+                task.pop("fail", None)
+            done.append("failure path")
+        for key in ("kind", "destination"):
+            if key in changes:
+                value = (changes[key] or "").strip()
+                if value:
+                    task[key] = value
+                else:
+                    task.pop(key, None)
+                done.append(key)
+        if not done:
+            raise BuildStateError("nothing to change")
+        task["updated_at"] = at
+        task["updated_by"] = by
+        entry = {"by": by, "event": "edit", "task": task_id, "fields": done}
+        return entry, f"{task_id} edited: {', '.join(done)}"
+
+    return mutate(build, change)
+
+
+def add_comment(build, task_id, text, by=None):
+    by = by or default_by()
+    text = checked_text("comment", text or "", COMMENT_LIMIT)
+    if not text:
+        raise BuildStateError("a comment needs text")
+    made = {}
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        comments = task.setdefault("comments", [])
+        comment = {"id": f"c{len(comments) + 1}", "at": at, "by": by, "text": text}
+        comments.append(comment)
+        made.update(comment)
+        entry = {"by": by, "event": "comment", "task": task_id, "comment": comment["id"]}
+        return entry, f"{task_id} comment {comment['id']}"
+
+    message = mutate(build, change)
+    return message, made
+
+
+def mark_briefed(build, task_id, by=None):
+    def change(state, at):
+        task = find_task(state, task_id)
+        task.update(briefed_at=at, briefed_comments=len(task.get("comments", [])))
+        return {"by": by or default_by(), "event": "briefed", "task": task_id}, f"{task_id} briefed"
+
+    return mutate(build, change)
+
+
+def comments_since_brief(task):
+    return task.get("comments", [])[task.get("briefed_comments", 0):]
+
+
+def trash_dir():
+    return state_dir() / TRASH
+
+
+def trash_stamp():
+    return datetime.datetime.now().strftime("%Y%m%dT%H%M%S%f")
+
+
+def write_envelope(name, envelope):
+    folder = trash_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{name}.json"
+    write_state(path, envelope)
+    return path
+
+
+def delete_task(build, task_id, by=None):
+    by = by or default_by()
+    moved = {}
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        busy = [r["id"] for r in active_requests(state) if r["task"] == task_id]
+        if busy:
+            raise BuildStateError(f"task {task_id!r} has requests {', '.join(busy)} pending or running; cancel or finish them first")
+        if task["status"] == "running":
+            raise BuildStateError(f"task {task_id!r} is running; stop its worker before deleting it")
+        refs = [t["id"] for t in state["tasks"] if task_id in t.get("after", [])]
+        fail_refs = [t["id"] for t in state["tasks"] if t.get("fail", {}).get("next") == task_id and t["id"] != task_id]
+        phase = next((p for p in state["phases"] if p["id"] == task["phase"]), {"id": task["phase"], "title": task["phase"]})
+        name = f"{build}~{task_id}~{trash_stamp()}"
+        write_envelope(name, {"kind": "task", "build": build, "deleted_at": at, "by": by, "task": task,
+                              "phase": phase, "refs": refs, "fail_refs": fail_refs})
+        state["tasks"].remove(task)
+        for other in state["tasks"]:
+            if task_id in other.get("after", []):
+                other["after"] = [ref for ref in other["after"] if ref != task_id]
+                if not other["after"]:
+                    other.pop("after")
+            if other.get("fail", {}).get("next") == task_id:
+                other["fail"]["next"] = FAIL_END
+        moved["trash"] = name
+        entry = {"by": by, "event": "delete", "task": task_id, "trash": name}
+        return entry, f"{task_id} moved to trash"
+
+    message = mutate(build, change)
+    return message, moved["trash"]
+
+
+def delete_build(build, by=None):
+    by = by or default_by()
+    with locked(build) as path:
+        state = read_state(path, build)
+        busy = [r["id"] for r in active_requests(state)]
+        if busy:
+            raise BuildStateError(f"build {build!r} has requests {', '.join(busy)} pending or running; cancel or finish them first")
+        name = f"{build}~{trash_stamp()}"
+        write_envelope(name, {"kind": "project", "build": build, "deleted_at": now_iso(), "by": by, "state": state})
+        path.unlink()
+    return f"ok {build}: moved to trash", name
+
+
+def read_envelope(entry):
+    if not isinstance(entry, str) or not TRASH_ID.fullmatch(entry):
+        raise BuildStateError(f"bad trash entry {entry!r}")
+    path = trash_dir() / f"{entry}.json"
+    try:
+        envelope = json.loads(path.read_text())
+    except FileNotFoundError:
+        raise BuildStateError(f"no trash entry {entry!r}")
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise BuildStateError(f"trash entry {entry!r} is not valid JSON: {exc}") from exc
+    if not isinstance(envelope, dict) or envelope.get("kind") not in ("task", "project"):
+        raise BuildStateError(f"trash entry {entry!r} is not a task or project")
+    return path, envelope
+
+
+def list_trash():
+    rows = []
+    folder = trash_dir()
+    for path in sorted(folder.glob("*.json")) if folder.exists() else []:
+        try:
+            _, envelope = read_envelope(path.stem)
+        except BuildStateError:
+            continue
+        item = envelope.get("task") if envelope["kind"] == "task" else envelope.get("state")
+        rows.append({"entry": path.stem, "kind": envelope["kind"], "build": envelope.get("build"),
+                     "title": (item or {}).get("title", ""), "deleted_at": envelope.get("deleted_at"),
+                     "by": envelope.get("by")})
+    return sorted(rows, key=lambda row: row["deleted_at"] or "", reverse=True)
+
+
+def restore_trash(entry, by=None):
+    by = by or default_by()
+    path, envelope = read_envelope(entry)
+    build = checked_id("build", envelope.get("build") or "")
+    if envelope["kind"] == "project":
+        with locked(build, create=True) as target:
+            if target.exists():
+                raise BuildStateError(f"build {build!r} exists again; rename or delete it before restoring")
+            state = envelope["state"]
+            commit(target, state, now_iso(), {"by": by, "event": "restore", "trash": entry})
+            path.unlink()
+        return f"ok {build}: restored from trash"
+    task = envelope["task"]
+
+    def change(state, at):
+        if any(t["id"] == task["id"] for t in state["tasks"]):
+            raise BuildStateError(f"task {task['id']!r} exists again in build {build!r}")
+        if not any(p["id"] == task["phase"] for p in state["phases"]):
+            state["phases"].append(envelope.get("phase") or {"id": task["phase"], "title": task["phase"]})
+        known = {t["id"] for t in state["tasks"]}
+        task["after"] = [ref for ref in task.get("after", []) if ref in known]
+        if not task["after"]:
+            task.pop("after")
+        if task.get("fail", {}).get("next") not in (None, FAIL_END, task["id"], *known):
+            task["fail"]["next"] = FAIL_END
+        state["tasks"].append(task)
+        for other in state["tasks"]:
+            if other["id"] in envelope.get("refs", []) and task["id"] not in other.get("after", []):
+                other.setdefault("after", []).append(task["id"])
+            if other["id"] in envelope.get("fail_refs", []) and other.get("fail"):
+                other["fail"]["next"] = task["id"]
+        entry_ = {"by": by, "event": "restore", "task": task["id"], "trash": entry}
+        return entry_, f"{task['id']} restored from trash"
+
+    message = mutate(build, change)
+    path.unlink()
+    return message
+
+
+def set_task(build, task_id, status, note=None, now=None, by=None):
+    status = checked_status(status)
+    by = by or default_by()
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        previous = task["status"]
+        task["status"] = status
+        task["status_at"] = at
+        task["updated_at"] = at
+        task["updated_by"] = by
+        if note is not None:
+            task["note"] = note
+        if now is not None:
+            state["now"] = now
+        entry = {"by": by, "event": "set", "task": task_id, "from": previous, "to": status}
+        if note is not None:
+            entry["note"] = note
+        return entry, f"{task_id} {previous} -> {status}"
+
+    return mutate(build, change)
+
+
+def extract_links(text, kinds=("pr", "local")):
+    found = []
+    for match in URL_RE.finditer(text or ""):
+        url = match.group(0).rstrip(".,;:")
+        pr = PR_URL_RE.match(url)
+        if pr and "pr" in kinds:
+            found.append({"label": f"Open PR #{pr.group(1)}", "url": pr.group(0)})
+    if "local" in kinds:
+        for match in LOCAL_HTML_RE.finditer(text or ""):
+            path = os.path.expanduser(match.group(1))
+            found.append({"label": "Open review page (local file)", "url": pathlib.Path(path).as_uri()})
+    return merge_links([], found)
+
+
+def merge_links(existing, found):
+    merged = list(existing)
+    for link in found:
+        if len(merged) >= LINK_LIMIT:
+            break
+        if all(link["url"] != have.get("url") for have in merged):
+            merged.append(link)
+    return merged
+
+
+def add_links(build, task_id, links, by=None):
+    by = by or default_by()
+    current = find_task(read_state(build_path(build), build), task_id).get("links", [])
+    if merge_links(current, links) == current:
+        return None
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        before = len(task.get("links", []))
+        task["links"] = merge_links(task.get("links", []), links)
+        task["updated_by"] = by
+        entry = {"by": by, "event": "links", "task": task_id, "added": task["links"][before:]}
+        return entry, f"{task_id} gained {len(task['links']) - before} link(s)"
+
+    return mutate(build, change)
+
+
+def record_result(build, task_id, status, line, source, expect_at=None, by=None, links=()):
+    status = checked_status(status)
+    by = by or default_by()
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        if task["status"] != "running" or (expect_at is not None and task.get("status_at") != expect_at):
+            raise BuildStateError(f"task {task_id!r} changed before its result could be recorded")
+        worker = (task.get("launch") or {}).get("name")
+        task.update(status=status, status_at=at, updated_at=at, updated_by=by, note=line,
+                    result={"line": line, "status": status, "source": source, "worker": worker, "at": at})
+        if links:
+            task["links"] = merge_links(task.get("links", []), links)
+        entry = {"by": by, "event": "result", "task": task_id, "from": "running", "to": status, "note": line,
+                 "source": source}
+        return entry, f"{task_id} running -> {status} from {source}"
+
+    return mutate(build, change)
+
+
+def cmd_set(args):
+    return set_task(args.build, args.task, args.status, args.note, args.now, args.by)
+
+
+def update_meta(build, changes, by=None):
+    changes = {key: value for key, value in changes.items() if value is not None}
+    unknown = set(changes) - set(META_KEYS)
+    if unknown:
+        raise BuildStateError(f"cannot change {', '.join(sorted(unknown))}: use {', '.join(META_KEYS)}")
+    if not changes:
+        raise BuildStateError(f"pass at least one of {', '.join(META_KEYS)}")
+    if "title" in changes and not changes["title"].strip():
+        raise BuildStateError("a build needs a title")
+    checked_customer(changes.get("customer"))
+    by = by or default_by()
+
+    def change(state, at):
+        if "customer" in changes:
+            launched = {launch_customer(t["launch"]) for t in state["tasks"] if t.get("launch")}
+            if launched - {changes["customer"]}:
+                raise BuildStateError(f"build {build!r} has launch records for {', '.join(sorted(launched))}; "
+                                      "one build serves one customer")
+        state.update(changes)
+        entry = {"by": by, "event": "meta", **changes}
+        return entry, ", ".join(f"{key} = {value}" for key, value in changes.items())
+
+    return mutate(build, change)
+
+
+def cmd_meta(args):
+    return update_meta(args.build, {key: getattr(args, key) for key in META_KEYS}, args.by)
+
+
+def set_archived(build, archived, by=None):
+    by = by or default_by()
+
+    def change(state, at):
+        if archived and active_requests(state):
+            busy = ", ".join(r["id"] for r in active_requests(state))
+            raise BuildStateError(f"build {build!r} has requests {busy} pending or running; cancel or finish them first")
+        state["archived"] = archived
+        entry = {"by": by, "event": "archive" if archived else "restore"}
+        return entry, "archived" if archived else "restored"
+
+    return mutate(build, change)
+
+
+def cmd_archive(args):
+    return set_archived(args.build, True, args.by)
+
+
+def cmd_restore(args):
+    return set_archived(args.build, False, args.by)
+
+
+def launch_customer(record):
+    return INFRA if record["mode"] == "infra" else record["customer"]
+
+
+def build_customers(state, skip_task=None):
+    customers = {launch_customer(t["launch"]) for t in state["tasks"] if t.get("launch") and t["id"] != skip_task}
+    if state.get("customer"):
+        customers.add(state["customer"])
+    return customers
+
+
+def save_launch(build, task_id, record, by=None):
+    by = by or default_by()
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        others = build_customers(state, skip_task=task_id) - {launch_customer(record)}
+        if others:
+            raise BuildStateError(f"build {build!r} serves {', '.join(sorted(others))}; "
+                                  f"a launch for {launch_customer(record)} would mix customers")
+        task["launch"] = record
+        task["updated_at"] = at
+        task["updated_by"] = by
+        entry = {"by": by, "event": "launch", "task": task_id, "worker": record["name"]}
+        return entry, f"{task_id} launches worker {record['name']}"
+
+    return mutate(build, change)
+
+
+def attach_worker(build, task_id, name, by=None, stalled=None):
+    if not isinstance(name, str) or not WORKER_NAME_PATTERN.fullmatch(name):
+        raise BuildStateError(f"bad worker name {name!r}: use 1 to 32 of a-z 0-9 - _")
+    by = by or default_by()
+
+    def change(state, at):
+        if state.get("archived"):
+            raise BuildStateError(f"build {build!r} is archived; restore it first")
+        customer = state.get("customer")
+        if not customer:
+            raise BuildStateError(f"build {build!r} has no customer; set it before attaching a worker")
+        task = find_task(state, task_id)
+        if task_id not in available_actions(state, stalled)["attach"]:
+            raise BuildStateError(f"attach does not apply to task {task_id!r} ({task['status']}) now")
+        record = {"mode": "infra" if customer == INFRA else "customer",
+                  "customer": None if customer == INFRA else customer, "name": name, "task_file": None,
+                  "billing": "api", "model": None, "effort": None, "worktree": None, "cwd": None, "attached": True}
+        previous = task["status"]
+        task.update(launch=record, status="running", status_at=at, updated_at=at, updated_by=by, briefed_at=at,
+                    briefed_comments=len(task.get("comments", [])), note=f"attached to worker {name} by {by}")
+        entry = {"by": by, "event": "attach", "task": task_id, "worker": name, "from": previous, "to": "running"}
+        return entry, f"{task_id} attached to worker {name}"
+
+    return mutate(build, change)
+
+
+def link_live_worker(build, task_id, name, by=None):
+    by = by or default_by()
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        customer = state.get("customer")
+        previous = (task.get("launch") or {}).get("name")
+        task["launch"] = {"mode": "infra" if customer == INFRA else "customer",
+                          "customer": None if customer == INFRA else customer, "name": name, "task_file": None,
+                          "billing": "api", "model": None, "effort": None, "worktree": None, "cwd": None,
+                          "attached": True}
+        task["updated_at"] = at
+        task["updated_by"] = by
+        entry = {"by": by, "event": "link-worker", "task": task_id, "worker": name, "previous": previous}
+        return entry, f"{task_id} linked to live worker {name}"
+
+    return mutate(build, change)
+
+
+def launch_record(args):
+    if not WORKER_NAME_PATTERN.fullmatch(args.name):
+        raise BuildStateError(f"bad worker name {args.name!r}: use 1 to 32 of a-z 0-9 - _")
+    if args.customer and not CUSTOMER_KEY_PATTERN.fullmatch(args.customer):
+        raise BuildStateError(f"bad customer key {args.customer!r}")
+    task_file = pathlib.Path(args.task_file).expanduser().resolve()
+    if not task_file.is_file():
+        raise BuildStateError(f"task file {task_file} does not exist")
+    record = {
+        "mode": "infra" if args.infra else "customer",
+        "customer": args.customer,
+        "name": args.name,
+        "task_file": str(task_file),
+        "billing": args.billing,
+        "model": args.model,
+        "effort": args.effort,
+        "worktree": str(pathlib.Path(args.worktree).expanduser().resolve()) if args.worktree else None,
+        "cwd": str(pathlib.Path(args.cwd).expanduser().resolve()) if args.cwd else None,
+    }
+    return record
+
+
+def cmd_launch(args):
+    return save_launch(args.build, args.task, launch_record(args), args.by)
+
+
+def phase_rank(state):
+    return {phase["id"]: rank for rank, phase in enumerate(state["phases"])}
+
+
+def after_done(state, task):
+    status = {t["id"]: t["status"] for t in state["tasks"]}
+    return all(status[ref] in FINISHED for ref in task.get("after", []) if ref in status)
+
+
+def is_ready(state, task):
+    ranks = phase_rank(state)
+    mine = ranks.get(task["phase"], len(ranks))
+    for other in state["tasks"]:
+        if ranks.get(other["phase"], len(ranks)) < mine and other["status"] not in FINISHED:
+            return False
+    return after_done(state, task)
+
+
+def can_start(state, task):
+    return task["status"] == "not-started" and bool(task.get("launch")) and is_ready(state, task)
+
+
+def task_words(task):
+    return f"{task['title']} {task['id'].replace('-', ' ')}"
+
+
+def queue_mode(task):
+    if task.get("kind") in NEVER_QUEUE_KINDS or NEVER_QUEUE_WORDS.search(task_words(task)):
+        return None
+    if task.get("kind") in DEPLOY_KINDS or DEPLOY_WORDS.search(task_words(task)):
+        return "deploy"
+    return "build"
+
+
+def queued_deploy(task):
+    return bool(task.get("launch")) and task["launch"].get("queued_mode") == "deploy"
+
+
+def waiting_on(state, task):
+    status = {t["id"]: t for t in state["tasks"]}
+    return [status[ref] for ref in task.get("after", []) if ref in status and status[ref]["status"] not in FINISHED]
+
+
+def earlier_phase_open(state, task):
+    ranks = phase_rank(state)
+    mine = ranks.get(task["phase"], len(ranks))
+    titles = {phase["id"]: phase["title"] for phase in state["phases"]}
+    open_phases = [other["phase"] for other in state["tasks"]
+                   if ranks.get(other["phase"], len(ranks)) < mine and other["status"] not in FINISHED]
+    return titles.get(open_phases[0], open_phases[0]) if open_phases else None
+
+
+def start_blocker(state, task, stalled=None):
+    if task["status"] in FINISHED or (task["status"] == "running" and not stalled):
+        return None
+    pending = waiting_on(state, task)
+    if pending:
+        return "Waits on " + "; ".join(f"{t['title']} ({t['status']})" for t in pending)
+    if task.get("launch") and task["status"] == "not-started" and earlier_phase_open(state, task):
+        return f"Waits for {earlier_phase_open(state, task)} to finish"
+    if not task.get("launch") and not state.get("customer"):
+        return "Set the project's client before starting a worker"
+    if not task.get("launch") and not queue_mode(task):
+        return "A message, decision or delete task is yours to do; no worker starts for it"
+    return None
+
+
+def can_queue(state, task, stalled=False):
+    mode = queue_mode(task)
+    if not mode or not state.get("customer"):
+        return False
+    fresh = task["status"] in (("not-started", "running") if stalled else ("not-started",)) and not task.get("launch")
+    retry = mode == "deploy" and task["status"] in ("failed", "blocked") and queued_deploy(task)
+    if not (fresh or retry):
+        return False
+    return mode == "deploy" or after_done(state, task)
+
+
+def can_approve(task):
+    return task["status"] == "needs-you" or (task.get("kind") == "decide" and task["status"] in ("not-started", "blocked", "failed"))
+
+
+def seal_warning(state, task):
+    direct = [t["title"] for t in waiting_on(state, task)]
+    if len(direct) == 1:
+        return f"{direct[0]} hasn't finished"
+    if len(direct) == 2:
+        return f"{direct[0]} and {direct[1]} haven't finished"
+    if direct:
+        return f"{len(direct)} stations it arrives after haven't finished, including {direct[0]}"
+    ranks = phase_rank(state)
+    mine = ranks.get(task["phase"], len(ranks))
+    earlier = [t["title"] for t in state["tasks"]
+               if ranks.get(t["phase"], len(ranks)) < mine and t["status"] not in FINISHED]
+    if not earlier:
+        return None
+    if len(earlier) == 1:
+        return f"{earlier[0]} hasn't finished"
+    return f"{len(earlier)} stations on earlier lines haven't finished, including {earlier[0]}"
+
+
+def task_actions(state, task, stall=None):
+    actions = []
+    status = task["status"]
+    launch = bool(task.get("launch"))
+    if can_approve(task):
+        actions.append("approve")
+    if can_start(state, task):
+        actions.append("start")
+    if launch and status == "blocked":
+        actions.append("resume")
+    if launch and status == "running" and (stall is None or stall.get("live")):
+        actions.append("resume")
+    restartable = ("failed", "blocked", "running") if stall else ("failed", "blocked")
+    if launch and status in restartable and not queued_deploy(task):
+        actions.append("restart")
+    if can_queue(state, task, stalled=bool(stall) and launch):
+        actions.append("queue-deploy" if queue_mode(task) == "deploy" else "queue")
+    return actions
+
+
+def can_attach(task, stall=None):
+    unlinked = task["status"] == "running" and not task.get("launch")
+    return task["status"] not in FINISHED and (task["status"] != "running" or bool(stall) or unlinked)
+
+
+def active_requests(state):
+    return [r for r in state.get("requests", []) if r["state"] in ACTIVE_REQUEST_STATES]
+
+
+def waiting(request):
+    return request["state"] == "pending" and request["kind"] in QUEUED_KINDS and request["task"] is not None
+
+
+def available_actions(state, stalled=None):
+    stalled = stalled or {}
+    busy = {r["task"] for r in active_requests(state)}
+    cancellable = {r["task"] for r in state.get("requests", []) if waiting(r)}
+    tasks = {t["id"]: (["cancel"] if t["id"] in cancellable else [] if t["id"] in busy
+                       else task_actions(state, t, stalled.get(t["id"])))
+             for t in state["tasks"]}
+    blocked = {t["id"]: reason for t in state["tasks"] if t["id"] not in busy
+               for reason in [start_blocker(state, t, stalled.get(t["id"]))] if reason}
+    attach = sorted(t["id"] for t in state["tasks"] if t["id"] not in busy and can_attach(t, stalled.get(t["id"])))
+    warnings = {task_id: warning for task_id, actions in tasks.items() if {"approve", "queue-deploy"} & set(actions)
+                for warning in [seal_warning(state, next(t for t in state["tasks"] if t["id"] == task_id))] if warning}
+    startable = any("start" in actions for actions in tasks.values())
+    return {"build": ["start"] if startable and None not in busy else [], "tasks": tasks, "blocked": blocked,
+            "attach": attach, "warnings": warnings}
+
+
+def request_order(request):
+    number = (request.get("from_request") or request["id"])[1:]
+    return request.get("queued_at") or request["at"], int(number) if number.isdigit() else 0
+
+
+def queue_order(states):
+    pending = [(state["build"], r) for state in states for r in state.get("requests", []) if waiting(r)]
+    return sorted(pending, key=lambda item: (request_order(item[1])[0], item[0], request_order(item[1])[1]))
+
+
+def find_request(state, request_id):
+    for request in state.get("requests", []):
+        if request["id"] == request_id:
+            return request
+    raise BuildStateError(f"unknown request {request_id!r} in build {state['build']!r}")
+
+
+def needs_seal(request):
+    return request["kind"] == "approve" or (request["kind"] == "queue" and request.get("mode") == "deploy")
+
+
+def add_request(build, kind, task_id=None, by=None, comment=None, mode=None, destination=None, parent=None,
+                sealer=None, stalled=None):
+    if kind not in REQUEST_KINDS:
+        raise BuildStateError(f"unknown request kind {kind!r}: use one of {', '.join(REQUEST_KINDS)}")
+    if task_id is None and kind != "start":
+        raise BuildStateError(f"a {kind} request needs --task")
+    by = by or default_by()
+    made = {}
+
+    def change(state, at):
+        if state.get("archived"):
+            raise BuildStateError(f"build {build!r} is archived; restore it first")
+        actions = available_actions(state, stalled)
+        if task_id is None:
+            allowed = actions["build"]
+            where = f"build {build!r}"
+        else:
+            task = find_task(state, task_id)
+            allowed = actions["tasks"][task_id]
+            where = f"task {task_id!r} ({task['status']}{', no launch record' if not task.get('launch') else ''})"
+        action = kind
+        if kind == "queue":
+            mode_now = queue_mode(task)
+            if mode not in (None, mode_now):
+                raise BuildStateError(f"task {task_id!r} queues as {mode_now}, not {mode}")
+            action = "queue-deploy" if mode_now == "deploy" else "queue"
+        if action not in allowed:
+            raise BuildStateError(f"{action} does not apply to {where} now")
+        target = (destination or task.get("destination") or "").strip() if action == "queue-deploy" else ""
+        if action == "queue-deploy" and not target:
+            raise BuildStateError(f"queue deploy of {task_id!r} needs a destination: the task has none, pass --destination")
+        requests = state.setdefault("requests", [])
+        request = {"id": f"q{len(requests) + 1}", "kind": kind, "task": task_id, "by": by, "at": at,
+                   "state": "pending", "updated_at": at}
+        if comment:
+            request["comment"] = comment
+        if parent:
+            request.update(from_request=parent["id"], queued_at=parent.get("queued_at") or parent["at"])
+        if task_id is not None and (stalled or {}).get(task_id):
+            request["stalled"] = stalled[task_id]["reason"]
+        if kind == "queue":
+            request["mode"] = "deploy" if action == "queue-deploy" else "build"
+        if action == "queue-deploy":
+            request.update(destination=target, approved_by=by, approved_at=at)
+        if sealer and needs_seal(request):
+            request["seal"] = sealer(build, request)
+        requests.append(request)
+        made.update(request)
+        entry = {"by": by, "event": "request", "task": task_id, "request": request["id"], "kind": kind}
+        return entry, f"request {request['id']} {kind} {task_id or 'build'} pending"
+
+    message = mutate(build, change)
+    return message, made
+
+
+def update_request(build, request_id, new_state, result=None, by=None, expect=None, extra=None):
+    if new_state not in REQUEST_STATES:
+        raise BuildStateError(f"unknown request state {new_state!r}: use one of {', '.join(REQUEST_STATES)}")
+    by = by or default_by()
+    with locked(build) as path:
+        state = read_state(path, build)
+        request = find_request(state, request_id)
+        if expect is not None and request["state"] != expect:
+            return None
+        at = now_iso()
+        previous = request["state"]
+        request["state"] = new_state
+        request["updated_at"] = at
+        if result is not None:
+            request["result"] = result
+        request.update(extra or {})
+        entry = {"by": by, "event": "request", "request": request_id, "task": request["task"],
+                 "kind": request["kind"], "from": previous, "to": new_state}
+        commit(path, state, at, entry)
+        return dict(request)
+
+
+def cancel_request(build, request_id, by=None):
+    by = by or default_by()
+    with locked(build) as path:
+        state = read_state(path, build)
+        request = find_request(state, request_id)
+        if not waiting(request):
+            raise BuildStateError(f"request {request_id} is a {request['state']} {request['kind']}; "
+                                  "only a waiting start or queue can be cancelled")
+    return update_request(build, request_id, "cancelled", f"cancelled by {by}", by, expect="pending")
+
+
+def cmd_request(args):
+    if args.kind == "approve" or (args.kind == "queue" and (args.mode == "deploy" or args.destination)):
+        raise BuildStateError(f"only the build app can record the reviewer's approval; press {args.kind} on its page")
+    message, _ = add_request(args.build, args.kind, args.task, args.by, args.comment, args.mode, args.destination)
+    return message
+
+
+def cmd_cancel(args):
+    request = cancel_request(args.build, args.request, args.by)
+    if request is None:
+        raise BuildStateError(f"request {args.request} started before it could be cancelled")
+    return f"ok {args.build}: request {request['id']} cancelled"
+
+
+def cmd_resolve(args):
+    request = update_request(args.build, args.request, args.state, args.result, args.by)
+    return f"ok {args.build}: request {request['id']} {request['kind']} -> {request['state']}"
+
+
+def cmd_link(args):
+    label = args.label or args.url
+
+    def change(state, at):
+        task = find_task(state, args.task)
+        task.setdefault("links", []).append({"label": label, "url": args.url})
+        task["updated_at"] = at
+        task["updated_by"] = args.by
+        entry = {"by": args.by, "event": "link", "task": args.task, "label": label, "url": args.url}
+        return entry, f"{args.task} linked {label}"
+
+    return mutate(args.build, change)
+
+
+def board_column(state, task):
+    requests = [r for r in state.get("requests", []) if r["task"] == task["id"]]
+    if any(waiting(r) for r in requests):
+        return "queued"
+    status = task["status"]
+    if status in STUCK:
+        return "blocked"
+    if status == "running" or any(r["state"] == "running" for r in requests):
+        return "running"
+    if queue_mode(task) == "deploy":
+        return "deployed" if status == "done" else "planned"
+    return "built" if status in FINISHED else "planned"
+
+
+def ordered_tasks(state):
+    ranks = phase_rank(state)
+    by_phase = {}
+    for task in state["tasks"]:
+        by_phase.setdefault(task["phase"], []).append(task)
+    result = []
+    for phase_id in sorted(by_phase, key=lambda pid: ranks.get(pid, len(ranks))):
+        pending = list(by_phase[phase_id])
+        placed = set()
+        local = {task["id"] for task in pending}
+        while pending:
+            ready = next(
+                (t for t in pending if all(ref in placed or ref not in local for ref in t.get("after", []))),
+                pending[0],
+            )
+            pending.remove(ready)
+            placed.add(ready["id"])
+            result.append(ready)
+    return result
+
+
+def render(state):
+    lines = [f"{state['title']} ({state['build']}) r{state['revision']}, updated {state['updated_at']}"]
+    if state.get("now"):
+        lines.append(f"now: {state['now']}")
+    if state.get("customer"):
+        lines.append(f"customer: {state['customer']}")
+    if state.get("goal"):
+        lines.append(f"goal: {state['goal']}")
+    if state.get("plan"):
+        lines.append(f"plan: {state['plan']}")
+    if state.get("archived"):
+        lines.append("archived")
+    titles = {phase["id"]: phase["title"] for phase in state["phases"]}
+    current_phase = None
+    for task in ordered_tasks(state):
+        if task["phase"] != current_phase:
+            current_phase = task["phase"]
+            lines.append(f"{titles.get(current_phase, current_phase)}:")
+        detail = [f"  [{task['status']}] {task['id']}: {task['title']}"]
+        if task.get("owner"):
+            detail.append(f"owner {task['owner']}")
+        if task.get("after"):
+            detail.append(f"after {', '.join(task['after'])}")
+        detail.append(f"updated {task['updated_at']} by {task['updated_by']}")
+        lines.append(" | ".join(detail))
+        if task.get("note"):
+            lines.append(f"    note: {task['note']}")
+        for link in task.get("links", []):
+            lines.append(f"    link: {link['label']} {link['url']}")
+        launch = task.get("launch")
+        if launch:
+            who = "infra" if launch["mode"] == "infra" else launch["customer"]
+            lines.append(f"    launch: {who} worker {launch['name']} from {launch['task_file']} on {launch['billing']}")
+    requests = state.get("requests", [])
+    if requests:
+        lines.append("requests:")
+    for request in requests:
+        line = f"  {request['id']} {request['kind']} {request['task'] or 'build'} [{request['state']}] by {request['by']}"
+        if request.get("result"):
+            line += f": {request['result']}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def cmd_show(args):
+    path = build_path(args.build)
+    state = read_state(path, args.build)
+    if args.json:
+        return json.dumps(state, indent=2)
+    return render(state)
+
+
+def parser():
+    root = argparse.ArgumentParser(prog="build_control state", description="Track one build's tasks in a JSON file.")
+    commands = root.add_subparsers(dest="command", required=True)
+
+    def command(name, handler, help_text, writes=True):
+        sub = commands.add_parser(name, help=help_text)
+        sub.add_argument("build")
+        if writes:
+            sub.add_argument("--by", default=default_by(), help="who made the change (default $BUILD_STATE_BY)")
+        sub.set_defaults(handler=handler)
+        return sub
+
+    init = command("init", cmd_init, "create a build file")
+    init.add_argument("--title", required=True)
+    init.add_argument("--now", help="one line on where the build stands")
+    init.add_argument("--customer", help=f"client key, or {INFRA}, for every worker in this build")
+    init.add_argument("--plan", help="path or URL of the build's plan or diagram")
+    init.add_argument("--goal", help="what the build is for")
+
+    meta = command("meta", cmd_meta, "change the build's title, summary, customer or plan")
+    meta.add_argument("--title")
+    meta.add_argument("--now")
+    meta.add_argument("--customer")
+    meta.add_argument("--plan")
+    meta.add_argument("--goal")
+
+    command("archive", cmd_archive, "hide a build from the app; its file stays")
+    command("restore", cmd_restore, "bring an archived build back")
+
+    add = command("add", cmd_add, "add a task")
+    add.add_argument("task")
+    add.add_argument("--phase", required=True)
+    add.add_argument("--phase-title", help="title for a new phase (default: the phase id)")
+    add.add_argument("--title", required=True)
+    add.add_argument("--after", action="append", default=[], help="task id this one waits on (repeatable)")
+    add.add_argument("--owner")
+    add.add_argument("--kind", help=f"what the task does: {', '.join(DEPLOY_KINDS)} get Queue deploy, "
+                                    f"{', '.join(NEVER_QUEUE_KINDS)} never get a Queue button")
+    add.add_argument("--destination", help="where a deploy task deploys to")
+    add.add_argument("--description", help="what the task does, shown when its box is opened")
+    add.add_argument("--fail", help="what happens when it fails, drawn as a side box")
+    add.add_argument("--fail-next", help=f"task id the failure goes back to, or {FAIL_END} to stop and report")
+
+    set_ = command("set", cmd_set, "set a task's status")
+    set_.add_argument("task")
+    set_.add_argument("status", help=" | ".join(STATUSES))
+    set_.add_argument("--note")
+    set_.add_argument("--now", help="replace the build's one-line summary")
+
+    link = command("link", cmd_link, "attach a link to a task")
+    link.add_argument("task")
+    link.add_argument("url")
+    link.add_argument("--label")
+
+    launch = command("launch", cmd_launch, "save how a task's worker starts")
+    launch.add_argument("task")
+    who = launch.add_mutually_exclusive_group(required=True)
+    who.add_argument("--infra", action="store_true")
+    who.add_argument("--customer")
+    launch.add_argument("--name", required=True, help="worker name")
+    launch.add_argument("--task-file", required=True, help="the worker's brief")
+    launch.add_argument("--billing", choices=BILLINGS, default="api")
+    launch.add_argument("--model")
+    launch.add_argument("--effort")
+    place = launch.add_mutually_exclusive_group()
+    place.add_argument("--worktree", help="repo to add the worker's worktree in")
+    place.add_argument("--cwd")
+
+    request = command("request", cmd_request, "ask the build runner to act")
+    request.add_argument("kind", help=" | ".join(REQUEST_KINDS))
+    request.add_argument("--task", help="task id (start without it starts every ready task)")
+    request.add_argument("--comment", help="extra instructions for a queued task's brief")
+    request.add_argument("--mode", choices=QUEUE_MODES, help="queue only: build, or deploy for a built change")
+    request.add_argument("--destination", help="queue deploy only: where to deploy; this request is approval for it")
+
+    cancel = command("cancel", cmd_cancel, "cancel a start or queue request that is still waiting")
+    cancel.add_argument("request")
+
+    resolve = command("resolve", cmd_resolve, "set a request's state")
+    resolve.add_argument("request")
+    resolve.add_argument("state", help=" | ".join(REQUEST_STATES))
+    resolve.add_argument("--result")
+
+    show = command("show", cmd_show, "print the build", writes=False)
+    show.add_argument("--json", action="store_true")
+    return root
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        print(args.handler(args))
+    except BuildStateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"error: {exc.strerror or exc} ({exc.filename or state_dir()})", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

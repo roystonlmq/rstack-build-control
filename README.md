@@ -1,0 +1,93 @@
+# rstack-build-control
+
+A local control app for multi-step builds, drawn as a transit-style Line map. Each build is a JSON file. Each task is a station on a line. Agents record results with one CLI. You watch, approve and restart from a web page. It is part of the rstack toolkit and ships with an rstack skill that tells an agent how to use it.
+
+![The Line map for the demo project](docs/line-map.png)
+
+The screenshot is the bundled fictional demo project. The top band lists what is running, stalled, up next and waiting. The map shows lines (phases), stations (tasks), dependencies and failure paths.
+
+## What it does
+
+- Tracks builds as plain JSON files, with locking, history and a trash you can restore from.
+- Draws stations by status: built, running, stalled, failed, waiting on an approval.
+- Lets people press Start, Queue, Resume, Restart and Approve. A runner acts on those requests.
+- Seals approvals and deploy requests. The app signs them with a key that exists only in the running server, so an agent cannot approve its own work from the CLI.
+- Reads each linked worker's screen, finds its final `result:`, `needs input:` or `failed:` line, and records it on the station.
+- Binds to `127.0.0.1` only, checks the Host and Origin headers, and needs a token for every API call.
+
+Python 3.10 or newer. No dependencies beyond the standard library.
+
+## Run it
+
+```
+git clone https://github.com/roystonlmq/rstack-build-control
+cd rstack-build-control
+python3 -m build_control demo
+python3 -m build_control serve
+```
+
+`serve` prints a URL like `http://127.0.0.1:8765/#token=...`. Open it. The first visit stores the token in your browser. Pass `--port` to change the port and `--no-runner` to serve the page only.
+
+Everything lives under `~/.rstack-build-control` unless you move it:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BUILD_CONTROL_HOME` | `~/.rstack-build-control` | Root for builds, workers and the token |
+| `BUILD_STATE_DIR` | `$BUILD_CONTROL_HOME/builds` | Build files |
+| `BUILD_CONTROL_WORKERS_DIR` | `$BUILD_CONTROL_HOME/workers` | Worker files |
+| `BUILD_APP_TOKEN_FILE` | `$BUILD_CONTROL_HOME/token` | App token, created with mode 600 |
+| `BUILD_CONTROL_CLIENTS` | `$BUILD_CONTROL_HOME/clients.json` | Optional client picker list: `{"clients": [{"key": "acme", "label": "Acme"}]}` |
+| `BUILD_APP_USER` | your login name | Name recorded on changes made in the app |
+| `BUILD_STATE_BY` | `unknown` | Name recorded on changes made from the CLI |
+
+## The CLI
+
+```
+python3 -m build_control state init my-build --title "My build" --customer infra
+python3 -m build_control state add my-build design --phase plan --phase-title Plan --title "Draft the design"
+python3 -m build_control state set my-build design done --note "result: draft written"
+python3 -m build_control state link my-build design https://github.com/example-org/repo/pull/1 --label "PR #1"
+python3 -m build_control state show my-build
+```
+
+`--customer` is the client key a build serves, or `infra` for internal work. A build serves one client, so two clients never share a worker's context.
+
+## Workers
+
+A worker is whatever does a station's work. The default backend reads plain files in the workers directory, so any agent or script can be a worker:
+
+- `<name>.json`: `{"state": "live", "status": {"state": "working", "msg": ""}}`
+- `<name>.last.txt`: the latest screen or log, ending with a `result:`, `needs input:` or `failed:` line
+- `<name>.launch.json`: optional `{"name": "<name>", "task": "task <id> in <build>"}`, so the runner can match a live worker to a station
+
+To let the app start and resume workers, give it command templates:
+
+```
+export BUILD_CONTROL_LAUNCH='my-launcher {client} {name} --task-file {task_file} --model {model} --cwd {cwd}'
+export BUILD_CONTROL_AWAIT='my-waiter {name}'
+```
+
+Fields are `{client}` (`--infra` for internal work), `{name}`, `{task_file}`, `{billing}`, `{model}`, `{effort}`, `{cwd}` and `{worktree}`. A token that is only a field is dropped when the field is empty. The launcher must start a worker and exit when it finishes. The runner reads the exit code (0 done, 3 blocked, anything else failed) and the last marker line in the launcher's log. The waiter does the same for an already-running worker. Without a launcher, Start and Restart fail with a message that names the missing setting. Everything else still works.
+
+To drive another worker system, set `BUILD_CONTROL_BACKEND` to `module` or `module:Name`. The module needs a class or instance that subclasses `build_control.workers.FileBackend`. `examples/herdr_backend.py` is an optional adapter for the [Herdr](https://herdr.dev) `hc` terminal CLI. Run it with `PYTHONPATH=. BUILD_CONTROL_BACKEND=examples.herdr_backend`. It has not been tested against a live Herdr install.
+
+## The rstack skill
+
+`skills/build-control/SKILL.md` tells an agent how to seed a project, record station results, link workers and start the app. Copy the `build-control` folder into your rstack plugin's `skills/` directory, or into `~/.claude/skills/`.
+
+## Tests
+
+```
+python3 -m unittest discover -s tests -t .
+```
+
+The suite covers the state engine, the runner against a stub launcher, the backend adapter, the HTTP API with its token and host checks, and the demo project.
+
+## Limits
+
+- Local, single-user tool. The token and loopback binding are the only access control.
+- File locking uses `fcntl`, so it runs on macOS and Linux, not Windows.
+
+## Licence
+
+MIT.

@@ -1,0 +1,1440 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build control</title>
+<style>
+
+:root{
+  color-scheme:light;
+  --font:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  --fs-xs:12px;--fs-sm:12.5px;--fs-md:14px;--fs-base:15px;--fs-lg:17px;--fs-xl:21px;--fs-hero:30px;--fs-meter:44px;
+  --fw-body:400;--fw-label:600;--fw-strong:700;--fw-heavy:800;
+  --lh:1.4;--lh-tight:1.18;
+  --sp-1:3px;--sp-2:6px;--sp-3:10px;--sp-4:14px;--sp-5:18px;--sp-6:26px;--sp-7:38px;
+  --radius-pill:18px;--radius-soft:3px;
+  --line-hair:1px;--line-rule:2px;--line-heavy:8px;
+  --track-w:6px;--track-casing:5px;--track-dash:7 6;--chamfer:10px;--trunk:14px;
+  --dot:22px;--dot-ring:4.5px;--dot-hub:30px;--disc:38px;--disc-sm:30px;
+  --stn-w:228px;--col-gap:30px;--row-gap:34px;--gutter:34px;--poster-w:430px;--max-cols:4;
+  --hold-ms:1500;
+  --motion-fast:.18s;--motion-panel:.3s;--motion-ease:cubic-bezier(.2,.8,.2,1);--train-s:3.4s;
+
+  --bg:#FFFFFF;--surface:#FFFFFF;--surface-alt:#FAFAFB;--ink:#202124;--on-ink:#FFFFFF;--on-line:#FFFFFF;--soft:#62666D;--faint:#C9CCD1;--rail:#EEF0F2;
+  --rail-ink:#4A4D52;--overlay:rgba(32,33,36,.35);--focus:#202124;
+  --stall:#E07A00;--fail:#D3261B;--you:#FFD23F;--you-ink:#202124;--you-wash:#FFF8DB;--ok:#2E8540;
+  --track-unbuilt:#B9BDC3;--spur:#9AA0A6;--train:#202124;--train-light:#FFD23F;
+  --line-1:#E2531B;--line-2:#1E5AA8;--line-3:#E9A100;--line-4:#2E8540;--line-5:#8E3A8C;--line-6:#0F8B8D;--line-7:#C2185B;--line-8:#6D4C41;
+}
+[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#15171A;--surface:#1C1F23;--surface-alt:#22262B;--ink:#ECEDEF;--on-ink:#15171A;--on-line:#15171A;--soft:#A2A7AF;--faint:#3A3E45;--rail:#2A2E34;
+  --rail-ink:#555A62;--overlay:rgba(0,0,0,.55);--focus:#ECEDEF;
+  --stall:#FF9A2E;--fail:#FF5A4E;--you:#FFD23F;--you-ink:#15171A;--you-wash:#3A3214;--ok:#4CC26A;
+  --track-unbuilt:#4D525A;--spur:#6F757E;--train:#ECEDEF;--train-light:#FFD23F;
+  --line-1:#FF7A45;--line-2:#5B9BF0;--line-3:#F5BC2E;--line-4:#4CC26A;--line-5:#C97BC6;--line-6:#38C2C4;--line-7:#F0629A;--line-8:#B08A7C;
+}
+.ln-1{--line:var(--line-1)}.ln-2{--line:var(--line-2)}.ln-3{--line:var(--line-3)}.ln-4{--line:var(--line-4)}
+.ln-5{--line:var(--line-5)}.ln-6{--line:var(--line-6)}.ln-7{--line:var(--line-7)}.ln-8{--line:var(--line-8)}
+
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:var(--fw-body) var(--fs-base)/var(--lh) var(--font)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+[hidden]{display:none !important}
+.soft{color:var(--soft)}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:var(--fs-sm)}
+
+.network{position:sticky;top:0;z-index:20;display:flex;align-items:stretch;background:var(--bg);border-bottom:var(--line-hair) solid var(--faint);overflow-x:auto}
+.network-lines{display:contents}
+.brand{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-4) var(--sp-5);font-weight:var(--fw-heavy);font-size:var(--fs-lg);border-right:var(--line-hair) solid var(--faint);color:var(--ink);text-decoration:none;flex:none}
+.mark{width:28px;height:28px}
+.mark .mark-track{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.mark .mark-branch{fill:none;stroke:var(--line-1);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.mark .mark-stop{fill:var(--bg);stroke:var(--ink);stroke-width:2.5}
+.mark .mark-hub{fill:var(--you);stroke:var(--ink);stroke-width:2.5}
+.net{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:2px var(--sp-3);align-items:center;min-width:280px;max-width:380px;padding:var(--sp-3) var(--sp-5);border-right:var(--line-hair) solid var(--faint)}
+.net .disc{grid-row:1/3}
+.net .t{font-weight:var(--fw-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.net .g{grid-column:2/4;font-size:var(--fs-sm);color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.net .track{grid-column:1/4;height:6px;margin-top:var(--sp-2);background:var(--rail);border-radius:3px;overflow:hidden;display:flex}
+.net .track i{background:var(--line)}
+.net.is-current{background:var(--surface-alt);box-shadow:inset 0 -4px 0 var(--ink)}
+.net:not(.is-current) .t{color:var(--soft)}
+.net:hover .t{color:var(--ink)}
+.net-tools{display:flex;align-items:center;gap:var(--sp-2);padding:0 var(--sp-4);margin-left:auto;flex:none}
+.runner{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--soft);max-width:230px}
+.runner .lamp{width:10px;height:10px;border-radius:50%;background:var(--fail);flex:none}
+.runner .lamp.live{background:var(--ok)}
+
+.disc{display:grid;place-items:center;width:var(--disc-sm);height:var(--disc-sm);border-radius:50%;background:var(--line);color:var(--on-line);font-weight:var(--fw-heavy);font-size:var(--fs-md);flex:none}
+.you{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--you);color:var(--you-ink);border:2.5px solid var(--ink);font-weight:var(--fw-heavy);font-size:var(--fs-sm)}
+.you.zero{background:var(--bg);border-color:var(--faint);color:var(--faint)}
+
+.btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border:var(--line-rule) solid var(--ink);border-radius:var(--radius-pill);font-weight:var(--fw-strong);font-size:var(--fs-md);line-height:1.2;transition:background var(--motion-fast),color var(--motion-fast)}
+.btn:hover:not(:disabled){background:var(--ink);color:var(--bg)}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.danger{border-color:var(--fail);color:var(--fail)}
+.btn.danger:hover:not(:disabled){background:var(--fail);color:var(--on-ink)}
+.btn.quiet{border-color:transparent}
+.btn:disabled{cursor:not-allowed;border-color:var(--faint);color:var(--soft)}
+.links{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:var(--sp-2) 0 0}
+.links a{color:var(--ink);font-weight:var(--fw-strong);font-size:var(--fs-sm);padding:2px var(--sp-3);border:var(--line-rule) solid var(--ink);border-radius:var(--radius-pill);text-decoration:none;background:var(--surface)}
+.links a:hover{background:var(--ink);color:var(--surface)}
+.btns{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.x{all:unset;cursor:pointer;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:var(--line-rule) solid var(--ink);font-weight:var(--fw-strong);flex:none}
+.seg{display:inline-flex;border:var(--line-rule) solid var(--ink);border-radius:var(--radius-pill);overflow:hidden}
+.seg button{all:unset;cursor:pointer;padding:var(--sp-2) var(--sp-4);font-weight:var(--fw-strong);font-size:var(--fs-md)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+
+.layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+body.panel-open .layout{grid-template-columns:minmax(0,1fr) var(--poster-w)}
+.map{padding:var(--sp-6) var(--sp-6) 70px;min-width:0}
+.terminus{display:grid;grid-template-columns:1fr auto;gap:var(--sp-6);align-items:end;padding-bottom:var(--sp-5);border-bottom:var(--line-heavy) solid var(--ink)}
+.terminus small{display:block;font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft)}
+.terminus h1{margin:var(--sp-1) 0 0;font-size:var(--fs-hero);font-weight:var(--fw-heavy);line-height:var(--lh-tight);letter-spacing:-.01em;max-width:34ch}
+.terminus .meter{text-align:right;font-size:var(--fs-sm);color:var(--soft)}
+.terminus .meter b{display:block;font-size:var(--fs-meter);line-height:1;color:var(--ink);font-weight:var(--fw-heavy)}
+.terminus .meter b span{font-size:var(--fs-xl);color:var(--soft)}
+.status-now{margin:var(--sp-4) 0 0;font-size:var(--fs-md);color:var(--soft);max-width:90ch}
+.status-now b{color:var(--ink)}
+.toolbar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:var(--sp-5) 0 0}
+.toolbar .spacer{flex:1}
+.banner{margin:var(--sp-4) 0;padding:var(--sp-3) var(--sp-4);border:var(--line-rule) solid var(--fail);color:var(--fail);font-weight:var(--fw-label)}
+
+.plan{position:relative;display:grid;grid-template-columns:repeat(var(--cols,3),var(--stn-w));column-gap:var(--col-gap);row-gap:var(--row-gap);justify-content:center;padding:var(--sp-6) 0 var(--sp-4) var(--gutter)}
+.plan svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.plan svg.wires{z-index:0}
+.plan svg.trains{z-index:3}
+.lineid{grid-column:1/-1;display:flex;align-items:center;gap:var(--sp-3);margin:var(--sp-4) 0 calc(var(--sp-2) - var(--row-gap) / 2) calc(-1 * var(--gutter));position:relative;z-index:1}
+.lineid .disc{width:var(--disc);height:var(--disc);font-size:var(--fs-lg)}
+.lineid h2{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-heavy);background:var(--bg);padding:2px var(--sp-2)}
+.lineid .bar{height:var(--line-heavy);flex:1;max-width:220px;border-radius:4px;background:var(--line)}
+.lineid small{font-size:var(--fs-sm);color:var(--soft);background:var(--bg);padding:2px var(--sp-1)}
+
+.stn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:34px 1fr;align-items:start;position:relative;z-index:1;min-width:0}
+.dot{position:relative;z-index:4;width:var(--dot);height:var(--dot);margin:4px 0 0 6px;border-radius:50%;background:var(--bg);border:var(--dot-ring) solid var(--ink)}
+.card{display:flex;flex-direction:column;gap:var(--sp-1);padding:3px 4px 4px 2px;background:var(--bg);min-width:0}
+.stn h3{margin:0;font-size:var(--fs-base);font-weight:var(--fw-strong);line-height:1.22;overflow-wrap:anywhere}
+.stn .sum{margin:0;font-size:var(--fs-sm);line-height:1.35;color:var(--soft);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.stn .st{display:flex;flex-wrap:wrap;gap:0 var(--sp-2);align-items:baseline;font-size:var(--fs-sm);font-weight:var(--fw-strong)}
+.stn .st em{font-style:normal;font-weight:var(--fw-body);color:var(--soft)}
+.stn:hover h3{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}
+.stn.is-open .card{box-shadow:0 0 0 var(--line-rule) var(--ink);background:var(--surface-alt)}
+.stn.changed .dot{animation:arrive .7s var(--motion-ease) 2}
+@keyframes arrive{50%{box-shadow:0 0 0 7px var(--you)}}
+
+.s-deployed .dot::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--ink)}
+.s-running .dot{background:var(--you)}
+.s-queued .dot{border-color:var(--soft);border-width:3px}
+.s-planned .dot,.s-skipped .dot{border:3px dashed var(--faint)}
+.s-planned h3,.s-skipped h3{color:var(--soft)}
+.s-skipped h3{text-decoration:line-through}
+.s-stalled .dot{border-color:var(--stall)}
+.s-stalled .st,.s-blocked .st{color:var(--stall)}
+.s-blocked .dot{border-color:var(--stall)}
+.s-blocked .dot::before,.s-blocked .dot::after{content:"";position:absolute;top:3px;bottom:3px;width:2.5px;background:var(--stall)}
+.s-blocked .dot::before{left:3.5px}.s-blocked .dot::after{right:3.5px}
+.s-failed .dot{border-color:var(--fail);background:var(--fail)}
+.s-failed .dot::before,.s-failed .dot::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:2.5px;background:var(--bg);transform:translate(-50%,-50%) rotate(45deg)}
+.s-failed .dot::after{transform:translate(-50%,-50%) rotate(-45deg)}
+.s-failed .st{color:var(--fail)}
+.s-needs-you .dot{width:var(--dot-hub);height:var(--dot-hub);margin:0 0 0 2px;border-width:5px;background:var(--you)}
+.s-needs-you .card{background:var(--you-wash);padding:4px 8px 6px}
+.spur{display:flex;align-items:baseline;gap:var(--sp-2);font-size:var(--fs-sm);line-height:1.3;margin-top:var(--sp-1)}
+.spur i{flex:none;width:20px;border-top:2.5px dotted var(--spur);transform:translateY(-3px)}
+.spur b{flex:none;font-size:var(--fs-base)}
+.spur.stop b{color:var(--fail)}
+
+.trk{fill:none;stroke-width:var(--track-w);stroke-linejoin:round;stroke-linecap:round;stroke:var(--line)}
+.trk.unbuilt{stroke:var(--track-unbuilt);stroke-dasharray:var(--track-dash)}
+.trk.back{stroke-dasharray:var(--track-dash);opacity:.8}
+.trk.thin{stroke-width:calc(var(--track-w) * .6)}
+.casing{fill:none;stroke:var(--bg);stroke-width:calc(var(--track-w) + var(--track-casing));stroke-linejoin:round}
+.train-body{fill:var(--train)}
+.train-light{fill:var(--train-light)}
+.stall-flag{fill:var(--bg);stroke:var(--stall);stroke-width:3}
+.stall-text{fill:var(--stall);font:var(--fw-heavy) 12px var(--font)}
+
+.legend{display:flex;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);align-items:center;margin:var(--sp-5) 0 0 var(--gutter);font-size:var(--fs-sm)}
+.legend span{display:inline-flex;align-items:center;gap:var(--sp-2)}
+.legend .dot{margin:0;width:16px;height:16px;border-width:3.5px}
+.legend .s-needs-you .dot{width:18px;height:18px;border-width:4px}
+.legend .swatch{width:28px;height:0;border-top:var(--track-w) solid var(--line-2)}
+.legend .swatch.unbuilt{border-top:4px dashed var(--track-unbuilt)}
+.empty{padding:var(--sp-7) 0;text-align:center;color:var(--soft)}
+
+.list{margin-top:var(--sp-5)}
+.list .lineid{margin:var(--sp-5) 0 var(--sp-2)}
+.list .stn{width:100%;margin:var(--sp-2) 0}
+
+.lines{display:flex;flex-direction:column;margin-top:var(--sp-5);border-top:var(--line-hair) solid var(--faint)}
+.lines .net{max-width:none;border-right:0;border-bottom:var(--line-hair) solid var(--faint);padding:var(--sp-4) var(--sp-2)}
+.lines .net .t{font-size:var(--fs-lg)}
+.lines .net .g{white-space:normal}
+.trash{margin-top:var(--sp-6)}
+.trash summary{cursor:pointer;font-weight:var(--fw-strong)}
+.trash .item{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-3) 0;border-bottom:var(--line-hair) solid var(--faint)}
+.trash .item .grow{flex:1}
+
+.poster{position:sticky;top:76px;margin:var(--sp-5) var(--sp-5) var(--sp-5) 0;max-height:calc(100vh - 96px);overflow:auto;background:var(--surface);border:var(--line-rule) solid var(--ink);animation:posterin var(--motion-panel) var(--motion-ease)}
+@keyframes posterin{from{transform:translateX(24px);opacity:0}}
+.poster .band{height:12px;background:var(--line)}
+.poster header{display:grid;grid-template-columns:auto 1fr auto;gap:var(--sp-3);align-items:start;padding:var(--sp-4) var(--sp-5) var(--sp-3);border-bottom:var(--line-hair) solid var(--faint)}
+.poster header .disc{width:34px;height:34px}
+.poster header small{font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft)}
+.poster h2{margin:2px 0 0;font-size:var(--fs-xl);line-height:1.2;font-weight:var(--fw-heavy)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3) var(--sp-4);padding:var(--sp-3) var(--sp-5);border-bottom:var(--line-hair) solid var(--faint)}
+.facts small{display:block;font-size:var(--fs-xs);color:var(--soft)}
+.facts b{font-size:var(--fs-md);overflow-wrap:anywhere}
+.sec{padding:var(--sp-3) var(--sp-5);border-bottom:var(--line-hair) solid var(--faint)}
+.sec:last-child{border-bottom:0}
+.sec h4{margin:0 0 var(--sp-2);font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft)}
+.sec p{margin:0;font-size:var(--fs-md);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.sec p.why{white-space:normal}
+.why{font-size:var(--fs-sm);color:var(--soft);margin:var(--sp-2) 0 0}
+.alert{margin:var(--sp-3) var(--sp-5) 0;padding:var(--sp-3);border:var(--line-rule) dashed var(--stall);font-size:var(--fs-md)}
+.alert b{color:var(--stall)}
+.stops{list-style:none;margin:0;padding:0 0 0 4px;border-left:5px solid var(--line)}
+.stops li{position:relative;padding:2px 0 var(--sp-2) 16px;font-size:var(--fs-md)}
+.stops li::before{content:"";position:absolute;left:-10px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--bg);border:3px solid var(--ink)}
+.stops button{all:unset;cursor:pointer;font-weight:var(--fw-label)}
+.stops button:hover{text-decoration:underline}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-3);margin:0;font-size:var(--fs-sm)}
+.kv dt{color:var(--soft)}.kv dd{margin:0;overflow-wrap:anywhere}
+.cm{margin:0 0 var(--sp-3);padding-left:var(--sp-3);border-left:3px solid var(--faint);font-size:var(--fs-md);white-space:pre-wrap;overflow-wrap:anywhere}
+.cm b{display:block;font-size:var(--fs-sm);white-space:normal}
+.compose{display:flex;gap:var(--sp-2);align-items:flex-end}
+.compose textarea{flex:1;resize:vertical;min-height:38px;border:0;border-bottom:var(--line-rule) solid var(--ink);background:transparent;padding:var(--sp-2) 2px}
+
+.seal{padding:var(--sp-4) var(--sp-5);border-bottom:var(--line-hair) solid var(--faint)}
+.seal-card{margin:6px;padding:var(--sp-4);border:var(--line-rule) solid var(--ink);outline:var(--line-rule) solid var(--ink);outline-offset:4px}
+.seal-card p{margin:0 0 var(--sp-3);font-size:var(--fs-md);line-height:1.45}
+.seal-card .warn{display:flex;gap:var(--sp-2);margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);background:var(--you-wash);border-left:5px solid var(--you);font-size:var(--fs-md);font-weight:var(--fw-label)}
+.seal-card label{display:block;font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft);margin-bottom:var(--sp-1)}
+.seal-card input{width:100%;margin-bottom:var(--sp-3);border:0;border-bottom:var(--line-rule) solid var(--ink);background:transparent;padding:var(--sp-2) 2px}
+.hold{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:9px;width:100%;padding:var(--sp-4);background:var(--ink);color:var(--bg);font-weight:var(--fw-heavy);font-size:var(--fs-lg);user-select:none;-webkit-user-select:none;touch-action:none}
+.hold .rail{position:relative;height:6px;background:var(--rail-ink)}
+.hold .rail i{position:absolute;inset:0 auto 0 0;width:calc(var(--p,0) * 100%);background:var(--you)}
+.hold:disabled{cursor:not-allowed;opacity:.5}
+.hold.is-sealed{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 3px var(--ink);opacity:1}
+.hold.is-sealed .rail i{background:var(--ok)}
+.seal-card small{display:block;margin-top:var(--sp-2);font-size:var(--fs-sm);color:var(--soft)}
+
+.field{margin:0 0 var(--sp-4)}
+.field>label,.field>.label{display:block;font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft);margin-bottom:var(--sp-1)}
+.field input[type=text],.field textarea,.field select{width:100%;padding:var(--sp-2);border:var(--line-rule) solid var(--faint);background:var(--surface);border-radius:var(--radius-soft)}
+.field input[type=text]:focus,.field textarea:focus,.field select:focus{border-color:var(--ink);outline:none}
+.checks{max-height:220px;overflow-y:auto;border:var(--line-rule) solid var(--faint);border-radius:var(--radius-soft);padding:var(--sp-2)}
+.checks label{display:flex;gap:var(--sp-2);align-items:center;margin:2px 0;font-size:var(--fs-md)}
+.checks .dot{margin:0;width:14px;height:14px;border-width:3px;flex:none}
+.hint{font-size:var(--fs-xs);color:var(--soft);margin-top:var(--sp-1)}
+.err{color:var(--fail);font-size:var(--fs-sm);font-weight:var(--fw-label)}
+.form{padding:var(--sp-4) var(--sp-5)}
+
+dialog{width:min(520px,94vw);padding:0;border:var(--line-rule) solid var(--ink);background:var(--surface);color:var(--ink)}
+dialog::backdrop{background:var(--overlay)}
+.dlg{padding:var(--sp-5)}
+.dlg h2{margin:0 0 var(--sp-3);font-size:var(--fs-xl);font-weight:var(--fw-heavy);line-height:1.2}
+.dlg p{font-size:var(--fs-md)}
+.dlg .foot{display:flex;gap:var(--sp-2);justify-content:flex-end;align-items:center;margin-top:var(--sp-5)}
+.dlg .foot .err{flex:1}
+.toast{position:fixed;bottom:var(--sp-5);left:50%;transform:translateX(-50%);z-index:40;padding:var(--sp-3) var(--sp-5);background:var(--ink);color:var(--bg);font-weight:var(--fw-strong);border-radius:var(--radius-pill)}
+
+.nn{position:sticky;top:var(--net-h,64px);z-index:15;display:grid;grid-template-columns:1.25fr 1.1fr 1fr 1fr;margin:0 calc(-1 * var(--sp-6)) var(--sp-5);padding:var(--sp-3) var(--sp-6) var(--sp-4);background:var(--bg);border-bottom:var(--line-rule) solid var(--ink);box-shadow:0 6px 0 -4px var(--rail)}
+.lane{min-width:0;padding:0 var(--sp-4);border-left:var(--line-hair) solid var(--faint)}
+.lane:first-child{padding-left:0;border-left:0}
+.lane>header{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-md);font-weight:var(--fw-heavy)}
+.lane>header b{font-weight:var(--fw-heavy)}
+.lane>header .n{margin-left:auto;font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft)}
+.lane ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+.lane .none{margin:0;font-size:var(--fs-sm);color:var(--soft)}
+.gl{flex:none;position:relative;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--bg);border:3.5px solid var(--ink);font-size:10.5px;font-weight:var(--fw-heavy);line-height:1;color:var(--ink)}
+.gl.run{background:var(--you);animation:ring 1.6s var(--motion-ease) infinite}
+.gl.stall{background:var(--stall);border-color:var(--stall);color:var(--on-ink)}
+.gl.stall::after{content:"!"}
+.gl.you{background:var(--you);border-width:4px;width:20px;height:20px}
+.gl.num{width:22px;height:22px;border-width:2.5px;border-color:var(--ink);font-size:11.5px}
+.gl.ready{border-color:var(--ink);border-width:2.5px}
+.gl.wait{border:2.5px dashed var(--track-unbuilt)}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(255,210,63,.9)}70%{box-shadow:0 0 0 8px rgba(255,210,63,0)}100%{box-shadow:0 0 0 0 rgba(255,210,63,0)}}
+.it{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px var(--sp-2);align-items:start}
+.it .gl{margin-top:2px;justify-self:center}
+.it .links{grid-column:2 / 4}
+.it .go{all:unset;box-sizing:border-box;cursor:pointer;min-width:0;display:flex;flex-direction:column;gap:1px}
+.it .go:hover .tt{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}
+.it .go:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.it .tt{font-size:var(--fs-md);font-weight:var(--fw-strong);line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.it .pj{font-size:var(--fs-xs);font-weight:var(--fw-label);color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .mt{font-size:var(--fs-sm);color:var(--soft);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .mt b{color:var(--ink);font-weight:var(--fw-strong)}
+.it .ln{font-size:var(--fs-sm);line-height:1.3;color:var(--rail-ink);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.it .why{margin:0;color:var(--stall);font-size:var(--fs-sm);line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.it .acts{display:flex;gap:var(--sp-1);align-items:start}
+.it .btn{padding:3px var(--sp-3);font-size:var(--fs-sm)}
+.st-working{color:var(--ok)}.st-idle{color:var(--soft)}.st-waiting{color:var(--stall)}
+.more{all:unset;cursor:pointer;font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft);padding-left:30px}
+.more:hover{color:var(--ink);text-decoration:underline}
+.minihold{all:unset;box-sizing:border-box;cursor:pointer;position:relative;overflow:hidden;padding:3px var(--sp-3);border-radius:var(--radius-pill);background:var(--ink);color:var(--bg);font-size:var(--fs-sm);font-weight:var(--fw-strong);user-select:none;-webkit-user-select:none;touch-action:none}
+.minihold i{position:absolute;inset:auto 0 0 0;height:3px;width:calc(var(--p,0) * 100%);background:var(--you)}
+.minihold.is-sealed{background:var(--ok)}
+.stn.flash .card{animation:flash 2.4s var(--motion-ease)}
+.stn.flash .dot{animation:flashdot .8s var(--motion-ease) 3}
+@keyframes flash{0%,60%{box-shadow:0 0 0 3px var(--ink);background:var(--you-wash)}}
+@keyframes flashdot{50%{box-shadow:0 0 0 9px var(--you)}}
+.s-running .dot{animation:ring 1.6s var(--motion-ease) infinite}
+.s-stalled .dot{background:var(--stall);border-color:var(--stall);width:26px;height:26px;margin:2px 0 0 4px;display:grid;place-items:center;box-shadow:0 0 0 4px var(--bg),0 0 0 6.5px var(--stall)}
+.s-stalled .dot::after{content:"!";color:var(--on-ink);font-weight:var(--fw-heavy);font-size:15px;line-height:1}
+.s-stalled .st{font-weight:var(--fw-heavy)}
+.s-queued .dot{display:grid;place-items:center;width:26px;height:26px;margin:2px 0 0 4px;border:2.5px solid var(--ink)}
+.s-queued .dot::after{content:attr(data-q);font-size:12px;font-weight:var(--fw-heavy);line-height:1;color:var(--ink)}
+.legend .s-stalled .dot,.legend .s-queued .dot{width:18px;height:18px;margin:0;box-shadow:none}
+.legend .s-stalled .dot::after{font-size:11px}
+.legend .s-queued .dot::after{content:"1";font-size:10px}
+.nn.home{position:static;margin:var(--sp-5) 0 0;padding:var(--sp-4) 0;border-top:var(--line-rule) solid var(--ink);box-shadow:none}
+
+@media (max-width:820px){
+  .brand{padding:var(--sp-3);font-size:0;gap:0}
+  .net{min-width:240px;padding:var(--sp-3) var(--sp-4)}
+  .runner span{display:none}
+  .map{padding:var(--sp-4) var(--sp-3) 50px}
+  .terminus{grid-template-columns:1fr;gap:var(--sp-3)}
+  .terminus h1{font-size:var(--fs-xl)}
+  .terminus .meter{text-align:left;display:flex;gap:var(--sp-2);align-items:baseline}
+  .terminus .meter b{font-size:var(--fs-hero)}
+  body.panel-open .layout{grid-template-columns:minmax(0,1fr)}
+  .nn{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 calc(-1 * var(--sp-3)) var(--sp-4);padding:var(--sp-3) var(--sp-3) var(--sp-3);gap:0;max-height:44vh}
+  .nn.home{margin:var(--sp-4) calc(-1 * var(--sp-3)) 0;padding:var(--sp-3)}
+  .lane{flex:0 0 84%;scroll-snap-align:start;padding:0 var(--sp-3);overflow-y:auto}
+  .lane:first-child{padding-left:var(--sp-1)}
+  body.panel-open .nn{position:static}
+  .poster{position:fixed;inset:auto 0 0 0;margin:0;max-height:62vh;z-index:30;border-width:var(--line-rule) 0 0;animation-name:sheetin}
+  @keyframes sheetin{from{transform:translateY(40px);opacity:0}}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<nav class="network" aria-label="Projects">
+  <a class="brand" href="#/home" aria-label="Build control, all projects">
+    <svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><path class="mark-track" d="M7 25V4"/><path class="mark-branch" d="M7 17L16 8H24"/><circle class="mark-stop" cx="7" cy="25" r="3"/><circle class="mark-stop" cx="24" cy="8" r="3"/><circle class="mark-hub" cx="7" cy="17" r="3.6"/></svg>
+    Build control
+  </a>
+  <div class="network-lines" id="lines"></div>
+  <div class="net-tools">
+    <button class="btn" id="newproject" type="button">New project</button>
+    <span class="runner" id="runner"></span>
+    <button class="btn quiet" id="theme" type="button">Dark</button>
+  </div>
+</nav>
+<div class="layout">
+  <main class="map" id="page"></main>
+  <aside class="poster" id="panel" aria-label="Station" hidden></aside>
+</div>
+<dialog id="dlg"><form method="dialog" class="dlg" id="dlgform">
+  <h2 id="dlgtitle"></h2>
+  <div id="dlgbody"></div>
+  <div class="foot"><span class="err" id="dlgerr"></span><button class="btn" value="cancel" type="submit" formnovalidate>Cancel</button><button class="btn pri" id="dlgok" value="ok" type="submit">Confirm</button></div>
+</form></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+const TOKEN_KEY = "build-app-token";
+const THEME_KEY = "build-app-theme";
+const MODE_KEY = "build-app-mode";
+const POLL_MS = 2000;
+const LINE_COUNT = 8;
+const FAIL_END = "end";
+const LABEL = {planned: "Planned", queued: "Queued", running: "Running", stalled: "Stalled", built: "Built", deployed: "Deployed",
+  failed: "Failed", blocked: "Blocked", "needs-you": "Needs you", skipped: "Skipped"};
+const LAID = new Set(["built", "deployed", "running", "stalled", "needs-you", "failed", "blocked"]);
+const ACTION_LABEL = {start: "Start worker", queue: "Start worker", resume: "Nudge live worker", restart: "Restart worker",
+  cancel: "Take out of queue", approve: "Hold to approve", "queue-deploy": "Hold to queue deploy"};
+const SEALED = new Set(["approve", "queue-deploy"]);
+const KINDS = [["", "Build work"], ["deploy", "Deploy (sealed approval)"], ["decide", "Decision for you"], ["message", "Message (never queued)"]];
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  sget(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+  sset(k, v) { try { sessionStorage.setItem(k, v); } catch {} },
+};
+const ui = {token: "", ws: null, view: null, route: {name: "home"}, mode: store.get(MODE_KEY) === "list" ? "list" : "map",
+  editing: false, drafts: {}, lastStates: {}, viewKey: "", wsKey: "", stripKey: "", showArchived: false, error: "",
+  expanded: {}, focus: null, jump: -1};
+
+const $ = id => document.getElementById(id);
+function fill(node, kids) {
+  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) node.append(kid.nodeType ? kid : String(kid));
+}
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k === "value") node.value = v;
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  fill(node, kids);
+  return node;
+}
+function put(node, ...kids) { node.replaceChildren(); fill(node, kids); }
+function svg(tag, attrs = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+function cssNum(name, scope = document.documentElement) { return parseFloat(getComputedStyle(scope).getPropertyValue(name)) || 0; }
+
+function takeToken() {
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get("token");
+  if (fromHash) { store.set(TOKEN_KEY, fromHash); store.sset(TOKEN_KEY, fromHash); history.replaceState(null, "", "#/home"); return fromHash; }
+  return store.get(TOKEN_KEY) || store.sget(TOKEN_KEY) || "";
+}
+async function api(path, body) {
+  const opts = {headers: {"X-Build-Token": ui.token}};
+  if (body) Object.assign(opts, {method: "POST", body: JSON.stringify(body), headers: {...opts.headers, "Content-Type": "application/json"}});
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({error: `HTTP ${res.status}`}));
+  if (res.status === 401) { store.set(TOKEN_KEY, ""); store.sset(TOKEN_KEY, ""); }
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+function ago(iso) {
+  if (!iso) return "";
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  if (min < 1440) return `${Math.round(min / 60)} h ago`;
+  return `${Math.round(min / 1440)} d ago`;
+}
+function stamp(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return iso || "";
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function clock(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function firstSentence(text, limit = 110) {
+  const t = (text || "").trim();
+  if (!t) return "";
+  const s = t.split(/(?<=[.!?])\s/)[0];
+  return s.length <= limit ? s : `${s.slice(0, limit - 1).replace(/\s+\S*$/, "")}…`;
+}
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text; t.hidden = false;
+  clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), 3500);
+}
+function initials(title) { return title.split(/\s+/).filter(w => /[a-z0-9]/i.test(w[0] || "")).map(w => w[0]).join("").slice(0, 2).toUpperCase(); }
+function lineClass(index) { return `ln-${(index % LINE_COUNT) + 1}`; }
+function projectClass(build) { return lineClass([...build].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)); }
+
+function go(hash) { if (location.hash !== hash) location.hash = hash; else route(); }
+function parseRoute() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (parts[0] === "p" && parts[1]) return {name: "project", build: parts[1], task: parts[2] === "t" ? parts[3] : null, adding: parts[2] === "new"};
+  return {name: "home"};
+}
+function projectHref(build, task) { return `#/p/${encodeURIComponent(build)}${task ? `/t/${encodeURIComponent(task)}` : ""}`; }
+
+function tasksById() { return Object.fromEntries((ui.view?.state.tasks || []).map(t => [t.id, t])); }
+const RESUMABLE = new Set(["stalled", "needs-you", "failed", "blocked"]);
+function linkRow(links) {
+  if (!links?.length) return null;
+  return el("div", {class: "links"}, links.map(l => el("a", {href: l.url, target: "_blank", rel: "noopener noreferrer", title: l.url}, l.label)));
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); } catch (e) { fallbackCopy(text); }
+}
+function fallbackCopy(text) {
+  const box = el("textarea", {style: "position:fixed;opacity:0"});
+  box.value = text;
+  document.body.append(box);
+  box.select();
+  const ok = document.execCommand("copy");
+  box.remove();
+  if (!ok) throw new Error("The browser blocked copying");
+}
+async function resumeWorker(item, button) {
+  try {
+    const found = await api(`/api/resume-prompt?build=${encodeURIComponent(item.build)}&task=${encodeURIComponent(item.task)}`);
+    await copyText(found.prompt);
+    const was = button.textContent;
+    button.textContent = "Copied";
+    toast(`Copied. Paste it into your agent to restart as ${found.worker}.`);
+    setTimeout(() => { button.textContent = was; }, 2500);
+  } catch (e) { toast(e.message); }
+}
+function resumeButton(item) {
+  const b = el("button", {type: "button", class: "btn", title: "Copy a ready-to-paste agent prompt that restarts this station"}, "Resume worker");
+  b.onclick = () => resumeWorker(item, b);
+  return b;
+}
+function stallOf(id) { const w = ui.view?.workers?.[id]; return w && w.stalled ? w : null; }
+function look(task) {
+  if (task.status === "running") return stallOf(task.id) ? "stalled" : "running";
+  if (task.status === "not-started") return ui.view?.queued?.[task.id] ? "queued" : "planned";
+  if (task.status === "done") return task.kind === "deploy" ? "deployed" : "built";
+  return task.status;
+}
+function finished(task) { return ["done", "skipped"].includes(task.status); }
+function phaseList(state) {
+  const ids = state.phases.map(p => p.id);
+  for (const t of state.tasks) if (!ids.includes(t.phase)) ids.push(t.phase);
+  const titles = Object.fromEntries(state.phases.map(p => [p.id, p.title]));
+  return ids.map((id, i) => ({id, n: i + 1, title: (titles[id] || id).replace(/^\d+\s*[·.:-]\s*/, ""), cls: lineClass(i)}));
+}
+function phaseOf(task) { return phaseList(ui.view.state).find(p => p.id === task.phase); }
+function waitingLine(task) {
+  const byId = tasksById();
+  const open = (task.after || []).filter(ref => byId[ref] && !finished(byId[ref]));
+  if (!open.length) return "Waits on an earlier line";
+  return open.length === 1 ? `Waits on ${byId[open[0]].title}` : `Waits on ${open.length} stations`;
+}
+function reachable(byId, from, target, seen = new Set()) {
+  for (const ref of byId[from]?.after || []) {
+    if (ref === target) return true;
+    if (!seen.has(ref)) { seen.add(ref); if (reachable(byId, ref, target, seen)) return true; }
+  }
+  return false;
+}
+function reducedDeps(byId, task) {
+  const deps = (task.after || []).filter(ref => byId[ref] && ref !== task.id);
+  return deps.filter(d => !deps.some(other => other !== d && reachable(byId, other, d)));
+}
+
+function columnsFor(width) {
+  const stn = cssNum("--stn-w"), gap = cssNum("--col-gap"), gutter = cssNum("--gutter");
+  return Math.max(1, Math.min(cssNum("--max-cols"), Math.floor((width - gutter + gap) / (stn + gap))));
+}
+function planRows(state, cols) {
+  const byId = Object.fromEntries(state.tasks.map(t => [t.id, t]));
+  const column = {};
+  const rows = [];
+  const center = (cols - 1) / 2;
+  for (const phase of phaseList(state)) {
+    const inPhase = state.tasks.filter(t => t.phase === phase.id);
+    if (!inPhase.length) continue;
+    const level = {};
+    const levelOf = (t, stack = new Set()) => {
+      if (level[t.id] !== undefined) return level[t.id];
+      if (stack.has(t.id)) return 0;
+      stack.add(t.id);
+      const local = (t.after || []).map(ref => byId[ref]).filter(d => d && d.phase === phase.id && d.id !== t.id);
+      level[t.id] = local.length ? 1 + Math.max(...local.map(d => levelOf(d, stack))) : 0;
+      return level[t.id];
+    };
+    inPhase.forEach(t => levelOf(t));
+    const depth = Math.max(...Object.values(level));
+    let first = true;
+    for (let lv = 0; lv <= depth; lv++) {
+      const want = t => {
+        const placed = (t.after || []).map(ref => column[ref]).filter(c => c !== undefined);
+        return placed.length ? placed.reduce((a, b) => a + b, 0) / placed.length : center;
+      };
+      const group = inPhase.filter(t => level[t.id] === lv).sort((a, b) => want(a) - want(b));
+      for (let i = 0; i < group.length; i += cols) {
+        const chunk = group.slice(i, i + cols);
+        const free = new Set(Array.from({length: cols}, (_, c) => c));
+        const slots = chunk.length === cols ? chunk.map((t, k) => [t, k]) : chunk.map(t => {
+          const target = want(t);
+          const pick = [...free].sort((a, b) => Math.abs(a - target) - Math.abs(b - target) || a - b)[0];
+          free.delete(pick);
+          return [t, pick];
+        });
+        slots.sort((a, b) => a[1] - b[1]);
+        slots.forEach(([t, c]) => { column[t.id] = c; });
+        rows.push({phase, phaseStart: first, tasks: slots.map(([t, c]) => ({task: t, col: c}))});
+        first = false;
+      }
+    }
+  }
+  return rows;
+}
+
+const LANE_SHOWN = 3;
+const STUCK_LABEL = {approve: "Approve", resume: "Nudge", restart: "Restart"};
+const PRESS_TEXT = {
+  resume: t => `Re-attach a waiter to the live worker for “${t}”. New comments go to it first. Nothing restarts.`,
+  restart: t => `Start a fresh worker for “${t}” with the latest comments. A blocked or errored worker is closed first; a working one is left alone.`,
+  queue: t => `Queue a worker for “${t}”. It starts in queue order once a slot is free. A build job never deploys.`,
+  start: t => `Start “${t}” from its saved launch record once a slot is free.`,
+};
+function span(mins) {
+  if (mins < 1) return "under a minute";
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+function since(iso) { return iso ? span(Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))) : ""; }
+function tickDurations() { for (const node of document.querySelectorAll("[data-since]")) node.textContent = since(node.dataset.since); }
+function focusStation(item) {
+  ui.focus = item.task;
+  const href = projectHref(item.build, item.task);
+  if (location.hash === href) { applyFocus(); return; }
+  go(href);
+}
+function applyFocus() {
+  if (!ui.focus || ui.route.name !== "project" || !ui.view) return;
+  const id = ui.focus;
+  const node = document.querySelector(`.stn[data-id="${CSS.escape(id)}"]`);
+  if (!node) return;
+  const nn = $("nn");
+  const pinned = nn && getComputedStyle(nn).position === "sticky";
+  const covered = document.querySelector(".network").offsetHeight + (pinned ? nn.offsetHeight : 0);
+  const sheet = $("panel");
+  const room = (sheet.hidden || getComputedStyle(sheet).position !== "fixed" ? window.innerHeight : sheet.getBoundingClientRect().top) - covered;
+  const top = node.getBoundingClientRect().top + window.scrollY - covered - Math.max(16, (room - node.offsetHeight) / 3);
+  window.scrollTo(0, Math.max(0, top));
+  node.classList.add("flash");
+  clearTimeout(ui.focusTimer);
+  ui.focusTimer = setTimeout(() => { if (ui.focus === id) ui.focus = null; }, 2600);
+}
+function press(action, item) {
+  dialog({
+    title: `${STUCK_LABEL[action] || "Queue"}: ${item.title}`,
+    body: el("p", {}, PRESS_TEXT[action](item.title)),
+    okText: STUCK_LABEL[action] || (action === "start" ? "Start" : "Queue"),
+    onOk: async () => {
+      const payload = {build: item.build, kind: action, task: item.task};
+      if (action === "queue") payload.mode = "build";
+      toast((await api("/api/request", payload)).ok);
+      await refresh(true);
+    },
+  });
+}
+function miniHold(item) {
+  const b = el("button", {type: "button", class: "minihold", title: "Press and hold 1.5 seconds to approve"}, "Hold to approve", el("i"));
+  hold(b, async () => {
+    try { toast((await api("/api/request", {build: item.build, kind: "approve", task: item.task})).ok); await refresh(true); }
+    catch (e) { toast(e.message); b.classList.remove("is-sealed"); b.style.setProperty("--p", 0); b.disabled = false; }
+  });
+  return b;
+}
+function laneItem(item, glyph, lines, acts, home, links) {
+  return el("li", {class: "it"}, glyph,
+    el("button", {type: "button", class: "go", onclick: () => focusStation(item), title: `Show ${item.title} on the map`},
+      home ? el("span", {class: "pj"}, item.project) : null, el("span", {class: "tt"}, item.title), lines),
+    acts && acts.length ? el("span", {class: "acts"}, acts) : el("span"),
+    linkRow(links));
+}
+function lane(key, title, glyph, items, render, empty) {
+  const open = ui.expanded[key];
+  const shown = open ? items : items.slice(0, LANE_SHOWN);
+  return el("section", {class: "lane", "aria-label": title},
+    el("header", {}, glyph, el("b", {}, title), el("span", {class: "n"}, items.length)),
+    items.length ? el("ol", {}, shown.map(render)) : el("p", {class: "none"}, empty),
+    items.length > LANE_SHOWN ? el("button", {type: "button", class: "more", onclick: () => { ui.expanded[key] = !open; renderStrip(); }},
+      open ? "Show fewer" : `${items.length - LANE_SHOWN} more`) : null);
+}
+function activityClass(a) { return a === "working" ? "st-working" : a === "idle" || a === "finished" ? "st-idle" : "st-waiting"; }
+function strip(lanes, home) {
+  const next = [...lanes.queue.map(q => ({...q, queued: true})), ...lanes.ready];
+  return el("div", {class: `nn${home ? " home" : ""}`, id: "nn", role: "region", "aria-label": "Now and next"},
+    lane("running", "Running", el("span", {class: "gl run"}), lanes.running, r => laneItem(r, el("span", {class: "gl run", "aria-hidden": "true"}), [
+      el("span", {class: "mt"}, el("b", {class: activityClass(r.activity)}, r.activity), r.worker ? `, ${r.worker}, for ` : ", for ", el("span", {"data-since": r.since}, since(r.since))),
+      r.line ? el("span", {class: "ln"}, r.line) : null], null, home), "No worker is running."),
+    lane("stuck", "Stalled or needs you", el("span", {class: "gl stall"}), lanes.stuck, r => laneItem(r,
+      el("span", {class: r.status === "needs-you" ? "gl you" : "gl stall", "aria-hidden": "true"}),
+      [el("p", {class: "why"}, r.reason)],
+      [...r.actions.map(a => a === "approve" ? miniHold(r) : el("button", {type: "button", class: "btn", onclick: () => press(a, r)}, STUCK_LABEL[a])),
+        r.can_resume ? resumeButton(r) : null], home, r.links), "Nothing is stuck."),
+    lane("next", "Up next", el("span", {class: "gl num"}, "1"), next, r => r.queued
+      ? laneItem(r, el("span", {class: "gl num", title: `Number ${r.rank} in the queue`}, r.rank), [el("span", {class: "mt"}, r.mode === "deploy" ? `deploy to ${r.destination}` : `queued ${ago(r.at)}`)], null, home)
+      : laneItem(r, el("span", {class: "gl ready", "aria-hidden": "true"}), [el("span", {class: "mt"}, "ready, not queued")],
+        [el("button", {type: "button", class: "btn", onclick: () => press(r.action, r)}, r.action === "start" ? "Start" : "Queue")], home),
+      "The queue is empty and nothing is ready."),
+    lane("waiting", "Waiting on", el("span", {class: "gl wait"}), lanes.waiting, r => laneItem(r, el("span", {class: "gl wait", "aria-hidden": "true"}),
+      [el("span", {class: "mt"}, r.reason)], null, home), "Nothing is waiting."));
+}
+function renderStrip() {
+  const host = $("nn");
+  const lanes = ui.route.name === "project" ? ui.view?.lanes : ui.ws?.lanes;
+  if (!host || !lanes) return;
+  host.replaceWith(strip(lanes, ui.route.name !== "project"));
+}
+function slotText(ws) {
+  const sl = ws.slots || {running: 0, stalled: 0, slots: ws.limits.total};
+  return `${sl.running} running${sl.stalled ? `, ${sl.stalled} stalled` : ""}, ${sl.slots} slots`;
+}
+function jumpTargets() {
+  return (ui.view?.state.tasks || []).filter(t => ["running", "stalled"].includes(look(t))).sort((a, b) => (look(a) === "running" ? 0 : 1) - (look(b) === "running" ? 0 : 1));
+}
+function jumpToRunning() {
+  const targets = jumpTargets();
+  if (!targets.length) return;
+  ui.jump = (ui.jump + 1) % targets.length;
+  focusStation({build: ui.view.state.build, task: targets[ui.jump].id});
+}
+function setNetHeight() { document.documentElement.style.setProperty("--net-h", `${document.querySelector(".network").offsetHeight}px`); }
+
+function stationNode(task, phase) {
+  const state = look(task);
+  const stall = stallOf(task.id);
+  const queued = ui.view.queued?.[task.id];
+  const blocked = ui.view.actions.blocked?.[task.id];
+  const worker = task.launch?.name;
+  const summary = stall ? `Stalled: ${stall.reason}` : firstSentence(task.note) || firstSentence(task.description);
+  const meta = queued ? `number ${queued} in the queue`
+    : state === "planned" && blocked ? waitingLine(task)
+    : worker && ["running", "stalled", "failed", "blocked"].includes(state) ? worker
+    : clock(task.updated_at);
+  const tip = [task.title, LABEL[state], stall ? stall.reason : "", task.note || task.description || ""].filter(Boolean).join("\n");
+  const node = el("button", {type: "button", class: `stn s-${state} ${phase.cls}${ui.route.task === task.id ? " is-open" : ""}`,
+      "data-id": task.id, title: tip, "aria-label": `${task.title}, ${LABEL[state]}`, onclick: () => go(projectHref(ui.view.state.build, task.id))},
+    el("span", {class: "dot", "aria-hidden": "true", "data-q": queued || null}),
+    el("span", {class: "card"},
+      el("h3", {}, task.title),
+      summary ? el("span", {class: "sum"}, summary) : null,
+      el("span", {class: "st"}, LABEL[state], meta ? el("em", {}, meta) : null),
+      task.fail ? spur(task) : null));
+  if (ui.lastStates[task.id] && ui.lastStates[task.id] !== state) node.classList.add("changed");
+  return node;
+}
+function spur(task) {
+  const back = task.fail.next !== FAIL_END;
+  const target = back ? (task.fail.next === task.id ? "this station" : tasksById()[task.fail.next]?.title || task.fail.next) : "";
+  return el("span", {class: `spur ${back ? "back" : "stop"}`}, el("i", {"aria-hidden": "true"}), el("b", {"aria-hidden": "true"}, back ? "↺" : "■"),
+    el("span", {}, task.fail.label, el("span", {class: "soft"}, back ? `, back to ${target}` : ", stops and reports")));
+}
+function lineHeader(phase, tasks) {
+  const built = tasks.filter(finished).length;
+  return el("div", {class: `lineid ${phase.cls}`}, el("span", {class: "disc"}, phase.n), el("h2", {}, phase.title),
+    el("span", {class: "bar", "aria-hidden": "true"}), el("small", {}, `${built} of ${tasks.length} built`));
+}
+
+function renderMap(host) {
+  const state = ui.view.state;
+  if (!state.tasks.length) {
+    host.append(el("div", {class: "empty"}, el("p", {}, "No stations yet. Add the first one on the way to the goal."),
+      el("button", {class: "btn pri", type: "button", onclick: () => go(`#/p/${encodeURIComponent(state.build)}/new`)}, "Add station")));
+    return;
+  }
+  const plan = el("div", {class: "plan"});
+  host.append(plan);
+  const cols = columnsFor(plan.clientWidth || host.clientWidth);
+  plan.style.setProperty("--cols", cols);
+  const rows = planRows(state, cols);
+  const nodes = {};
+  let gridRow = 1;
+  rows.forEach((row, index) => {
+    if (row.phaseStart) {
+      const header = lineHeader(row.phase, state.tasks.filter(t => t.phase === row.phase.id));
+      header.style.gridRow = gridRow++;
+      plan.append(header);
+    }
+    for (const {task, col} of row.tasks) {
+      const node = stationNode(task, row.phase);
+      node.style.gridRow = gridRow;
+      node.style.gridColumn = col + 1;
+      plan.append(node);
+      nodes[task.id] = {node, row: index, col, phase: row.phase};
+    }
+    gridRow++;
+  });
+  const wires = svg("svg", {class: "wires", "aria-hidden": "true"});
+  const trains = svg("svg", {class: "trains", "aria-hidden": "true"});
+  plan.prepend(wires);
+  plan.append(trains);
+  drawTracks(plan, wires, trains, rows, nodes);
+  host.append(legend());
+  ui.lastStates = Object.fromEntries(state.tasks.map(t => [t.id, look(t)]));
+}
+
+function chamfer(points) {
+  const c = cssNum("--chamfer");
+  const pts = points.filter((p, i) => i === 0 || p[0] !== points[i - 1][0] || p[1] !== points[i - 1][1]);
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], [cx, cy] = pts[i + 1];
+    const inLen = Math.hypot(bx - ax, by - ay), outLen = Math.hypot(cx - bx, cy - by);
+    const r = Math.min(c, inLen / 2, outLen / 2);
+    d += ` L${bx - (bx - ax) / inLen * r} ${by - (by - ay) / inLen * r} L${bx + (cx - bx) / outLen * r} ${by + (cy - by) / outLen * r}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${d} L${last[0]} ${last[1]}`;
+}
+
+function drawTracks(plan, wires, trains, rows, nodes) {
+  const state = ui.view.state;
+  const byId = tasksById();
+  const base = plan.getBoundingClientRect();
+  const trunk = cssNum("--trunk"), colGap = cssNum("--col-gap"), stnW = cssNum("--stn-w"), rowGap = cssNum("--row-gap");
+  const box = {};
+  for (const [id, n] of Object.entries(nodes)) {
+    const r = n.node.getBoundingClientRect(), d = n.node.querySelector(".dot").getBoundingClientRect();
+    box[id] = {...n, top: r.top - base.top, bottom: r.bottom - base.top, left: r.left - base.left,
+      x: d.left - base.left + d.width / 2, y: d.top - base.top + d.height / 2, dotTop: d.top - base.top};
+  }
+  const all = Object.values(box);
+  const rowTop = rows.map(row => Math.min(...row.tasks.map(t => box[t.task.id].top)));
+  const rowBottom = rows.map(row => Math.max(...row.tasks.map(t => box[t.task.id].bottom)));
+  const anchor = all.reduce((a, b) => (b.col < a.col ? b : a));
+  const colLeft = c => anchor.left + (c - anchor.col) * (stnW + colGap);
+  const occupied = (c, from, to) => all.some(b => b.col === c && b.row > from && b.row < to);
+  const lineIndex = Object.fromEntries(phaseList(state).map((p, i) => [p.id, i]));
+  const casings = [], tracks = [], incoming = {};
+  const edge = (fromId, toId) => {
+    const a = box[fromId], b = box[toId];
+    const target = byId[toId];
+    const offset = ((lineIndex[target.phase] || 0) % 4 - 1.5) * 3;
+    let pts;
+    if (b.row > a.row && a.col === b.col && !occupied(a.col, a.row, b.row)) {
+      pts = [[a.x, a.y], [b.x, b.y]];
+    } else if (b.row === a.row + 1) {
+      const y = rowTop[b.row] - trunk + offset;
+      pts = [[a.x, a.y], [a.x, y], [b.x, y], [b.x, b.y]];
+    } else {
+      const channel = colLeft(b.col) - colGap / 2 + offset;
+      const out = rowBottom[a.row] + trunk + offset;
+      const into = rowTop[b.row] - trunk + offset;
+      pts = [[a.x, a.y], [a.x, out], [channel, out], [channel, into], [b.x, into], [b.x, b.y]];
+    }
+    const back = b.row <= a.row;
+    const cls = `trk ${b.phase.cls}${LAID.has(look(target)) ? "" : " unbuilt"}${back ? " back" : ""}${b.row - a.row > 1 || back ? " thin" : ""}`;
+    const d = chamfer(pts);
+    casings.push(svg("path", {d, class: "casing"}));
+    const path = svg("path", {d, class: cls, id: `trk-${toId}-${fromId}`});
+    tracks.push(path);
+    (incoming[toId] = incoming[toId] || []).push(path);
+  };
+  for (const t of state.tasks) for (const dep of reducedDeps(byId, t)) if (box[dep] && box[t.id]) edge(dep, t.id);
+  for (const t of state.tasks) {
+    if (!["running", "stalled"].includes(look(t)) || incoming[t.id] || !box[t.id]) continue;
+    const b = box[t.id];
+    const d = `M${b.x} ${b.dotTop - rowGap * .7} L${b.x} ${b.y}`;
+    casings.push(svg("path", {d, class: "casing"}));
+    const path = svg("path", {d, class: `trk ${b.phase.cls}`, id: `trk-${t.id}-stub`});
+    tracks.push(path);
+    incoming[t.id] = [path];
+  }
+  wires.replaceChildren(...casings, ...tracks);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const kids = [];
+  let k = 0;
+  for (const t of state.tasks) {
+    const s = look(t), paths = incoming[t.id];
+    if (!paths) continue;
+    if (s === "running") for (const path of paths) {
+      const g = svg("g");
+      g.append(svg("rect", {x: -9, y: -5, width: 18, height: 10, rx: 5, class: "train-body"}), svg("rect", {x: -6, y: -2, width: 12, height: 4, rx: 2, class: "train-light"}));
+      if (reduced) {
+        const pt = path.getPointAtLength(path.getTotalLength() * .7);
+        g.setAttribute("transform", `translate(${pt.x} ${pt.y})`);
+      } else {
+        const motion = svg("animateMotion", {dur: `${cssNum("--train-s") + (k++ % 3) * .6}s`, repeatCount: "indefinite", rotate: "auto"});
+        const mpath = svg("mpath");
+        mpath.setAttribute("href", `#${path.id}`);
+        motion.append(mpath);
+        g.append(motion);
+      }
+      kids.push(g);
+    }
+    if (s === "stalled") {
+      const path = paths[paths.length - 1];
+      const pt = path.getPointAtLength(path.getTotalLength() * .6);
+      const g = svg("g", {transform: `translate(${pt.x} ${pt.y})`});
+      const text = svg("text", {x: 0, y: 4.5, "text-anchor": "middle", class: "stall-text"});
+      text.textContent = "!";
+      g.append(svg("rect", {x: -6, y: -11, width: 12, height: 22, rx: 6, class: "stall-flag"}), text);
+      kids.push(g);
+    }
+  }
+  trains.replaceChildren(...kids);
+}
+
+function legend() {
+  const dots = ["built", "deployed", "running", "queued", "planned", "stalled", "blocked", "failed", "needs-you"];
+  return el("div", {class: "legend"},
+    dots.map(s => el("span", {class: `s-${s}`}, el("span", {class: "dot", "aria-hidden": "true"}), LABEL[s])),
+    el("span", {}, el("span", {class: "swatch", "aria-hidden": "true"}), "Track laid"),
+    el("span", {}, el("span", {class: "swatch unbuilt", "aria-hidden": "true"}), "Dashed: not built yet"),
+    el("span", {}, "↺ goes back"), el("span", {}, "■ stops and reports"));
+}
+
+function renderList(host) {
+  const state = ui.view.state;
+  const list = el("div", {class: "list"});
+  for (const phase of phaseList(state)) {
+    const tasks = state.tasks.filter(t => t.phase === phase.id);
+    if (tasks.length) list.append(lineHeader(phase, tasks), ...tasks.map(t => stationNode(t, phase)));
+  }
+  if (!state.tasks.length) list.append(el("p", {class: "soft"}, "No stations yet."));
+  host.append(list);
+}
+
+function projectLine(p, current) {
+  const built = (p.counts.done || 0) + (p.counts.skipped || 0);
+  const track = el("span", {class: "track", "aria-label": `${built} of ${p.total} built`});
+  if (p.total) { const i = el("i"); i.style.flexBasis = `${built / p.total * 100}%`; track.append(i); }
+  return el("a", {class: `net ${projectClass(p.build)}${current ? " is-current" : ""}`, href: projectHref(p.build), title: p.goal || p.title},
+    el("span", {class: "disc"}, initials(p.title)), el("span", {class: "t"}, p.title, p.archived ? " (archived)" : ""),
+    el("span", {class: `you${p.needs_you ? "" : " zero"}`, title: "Needs you"}, p.needs_you),
+    el("span", {class: "g"}, p.goal || "No goal written yet."), track);
+}
+function renderBar() {
+  const ws = ui.ws;
+  if (!ws) return;
+  const current = ui.route.name === "project" ? ui.route.build : "";
+  put($("lines"), ws.projects.map(p => (!p.archived || p.build === current) ? projectLine(p, p.build === current) : null));
+  const live = ws.runner && ws.runner.live;
+  put($("runner"), el("i", {class: `lamp${live ? " live" : ""}`, "aria-hidden": "true"}),
+    el("span", {}, live ? `Runner live: ${slotText(ws)}` : "Runner off: presses wait in the queue"));
+  setNetHeight();
+}
+
+function renderHome() {
+  const ws = ui.ws;
+  const shown = ws.projects.filter(p => ui.showArchived || !p.archived);
+  const needs = ws.projects.filter(p => !p.archived).reduce((n, p) => n + p.needs_you, 0);
+  put($("page"),
+    el("section", {class: "terminus"}, el("div", {}, el("small", {}, "Network"), el("h1", {}, "Every project, one line each")),
+      el("div", {class: "meter"}, el("b", {}, needs), needs === 1 ? "station needs you" : "stations need you")),
+    ui.error ? el("div", {class: "banner"}, ui.error) : null,
+    ws.lanes ? strip(ws.lanes, true) : null,
+    el("div", {class: "toolbar"}, el("button", {class: "btn pri", type: "button", onclick: openNewProject}, "New project"), el("span", {class: "spacer"}),
+      el("label", {class: "soft"}, el("input", {type: "checkbox", checked: ui.showArchived, onchange: e => { ui.showArchived = e.target.checked; renderHome(); }}), " Show archived")),
+    el("div", {class: "lines"}, shown.length ? shown.map(p => projectLine(p, false)) : el("p", {class: "soft"}, "No projects yet. Start one to draw its line.")),
+    trashFold(ws.trash || []));
+}
+function trashFold(trash) {
+  return el("details", {class: "trash"}, el("summary", {}, `Trash (${trash.length})`),
+    trash.length ? trash.map(row => el("div", {class: "item"},
+      el("span", {class: "grow"}, el("b", {}, row.title || row.entry), el("span", {class: "soft"}, row.kind === "task" ? `, station in ${row.build}` : ", project")),
+      el("span", {class: "soft"}, `deleted ${ago(row.deleted_at)}`),
+      el("button", {class: "btn", type: "button", onclick: () => restore(row)}, "Restore"))) : el("p", {class: "soft"}, "The trash is empty."));
+}
+async function restore(row) {
+  try { await api("/api/trash/restore", {entry: row.entry}); toast(`Restored ${row.title}`); await refresh(true); }
+  catch (e) { toast(e.message); }
+}
+
+function renderProject() {
+  const v = ui.view;
+  const page = $("page");
+  if (!v) { put(page, ui.error ? el("div", {class: "banner"}, ui.error) : el("p", {class: "soft"}, "Loading the map…")); return; }
+  const s = v.state;
+  const built = s.tasks.filter(finished).length;
+  const body = el("div", {});
+  const scroll = window.scrollY;
+  const jumps = jumpTargets().length;
+  put(page,
+    v.lanes ? strip(v.lanes, false) : null,
+    el("section", {class: "terminus"},
+      el("div", {}, el("small", {}, s.archived ? `${s.title}, archived` : s.title), el("h1", {}, s.goal || "No goal written yet. Edit the project to add one.")),
+      el("div", {class: "meter"}, el("b", {}, built, el("span", {}, `/${s.tasks.length}`)), "stations built")),
+    s.now ? el("p", {class: "status-now"}, el("b", {}, `Now, ${clock(s.updated_at)}. `), s.now) : null,
+    ui.error ? el("div", {class: "banner"}, ui.error) : null,
+    el("div", {class: "toolbar"},
+      el("span", {class: "seg", role: "group", "aria-label": "View"},
+        el("button", {type: "button", "aria-pressed": String(ui.mode === "map"), onclick: () => setMode("map")}, "Map"),
+        el("button", {type: "button", "aria-pressed": String(ui.mode === "list"), onclick: () => setMode("list")}, "List")),
+      el("button", {class: "btn pri", type: "button", disabled: s.archived, onclick: () => go(`#/p/${encodeURIComponent(s.build)}/new`)}, "Add station"),
+      el("button", {class: "btn", type: "button", disabled: !jumps, onclick: jumpToRunning, title: "Scroll to the next running or stalled station"},
+        el("span", {class: "gl run", "aria-hidden": "true"}), jumps ? `Jump to running (${jumps})` : "Nothing running"),
+      v.actions.build.includes("start") ? el("button", {class: "btn", type: "button", onclick: () => ask("start", null)}, "Start every ready station") : null,
+      el("span", {class: "spacer"}),
+      el("button", {class: "btn quiet", type: "button", onclick: openEditProject}, "Edit project"),
+      el("button", {class: "btn quiet", type: "button", onclick: toggleArchive}, s.archived ? "Restore project" : "Archive"),
+      el("button", {class: "btn danger", type: "button", onclick: deleteProject}, "Delete project")),
+    body);
+  if (ui.mode === "map") renderMap(body); else renderList(body);
+  window.scrollTo(0, scroll);
+  applyFocus();
+}
+function setMode(mode) { ui.mode = mode; store.set(MODE_KEY, mode); renderAll(); }
+
+function latestRequest(taskId) {
+  const reqs = (ui.view.state.requests || []).filter(r => r.task === taskId);
+  return reqs[reqs.length - 1];
+}
+function pendingRequest(taskId) {
+  return (ui.view.state.requests || []).find(r => r.task === taskId && r.state === "pending" && ["start", "queue"].includes(r.kind));
+}
+
+function closePanel() {
+  ui.editing = false;
+  if (ui.route.name === "project") go(projectHref(ui.route.build));
+}
+function panelOpen() { return Boolean(ui.route.name === "project" && ui.view && (ui.route.task || ui.route.adding)); }
+function renderPanel() {
+  const panel = $("panel");
+  const open = panelOpen();
+  panel.hidden = !open;
+  if (!open) { ui.editing = false; return; }
+  if (panel.querySelector(".hold.is-holding")) return;
+  if (ui.editing && panel.contains(document.activeElement)) return;
+  if (ui.route.adding) {
+    if (ui.editing !== "new") { ui.editing = "new"; panel.className = "poster ln-1"; put(panel, taskForm(null)); }
+    return;
+  }
+  const task = tasksById()[ui.route.task];
+  if (!task) { panel.className = "poster"; put(panel, el("div", {class: "sec"}, el("p", {}, "That station is no longer on this map."), el("button", {class: "btn", type: "button", onclick: closePanel}, "Close"))); return; }
+  if (ui.editing === task.id) return;
+  const keep = panel.querySelector("textarea.commentbox");
+  if (keep) ui.drafts[task.id] = keep.value;
+  const focused = document.activeElement?.classList.contains("commentbox");
+  panel.className = `poster ${phaseOf(task).cls}`;
+  put(panel, ...poster(task));
+  if (focused) panel.querySelector("textarea.commentbox")?.focus();
+}
+
+function poster(task) {
+  const v = ui.view, byId = tasksById();
+  const state = look(task);
+  const phase = phaseOf(task);
+  const stall = stallOf(task.id);
+  const actions = v.actions.tasks[task.id] || [];
+  const blocked = v.actions.blocked?.[task.id];
+  const warning = v.actions.warnings?.[task.id];
+  const req = latestRequest(task.id);
+  const worker = v.workers?.[task.id];
+  const plain = actions.filter(a => !SEALED.has(a)).map(a =>
+    el("button", {type: "button", class: `btn${a === "cancel" ? "" : " pri"}`, onclick: () => ask(a, task)}, ACTION_LABEL[a] || a));
+  if (blocked && !actions.some(a => ["start", "queue", "queue-deploy"].includes(a)) && !finished(task) && task.kind !== "decide")
+    plain.push(el("button", {type: "button", class: "btn", disabled: true, title: blocked}, "Start worker"));
+  if (RESUMABLE.has(state)) plain.push(resumeButton({build: v.state.build, task: task.id}));
+  if (v.actions.attach?.includes(task.id)) plain.push(el("button", {type: "button", class: "btn", onclick: () => attach(task)}, "Attach worker"));
+  const comments = task.comments || [];
+  const box = el("textarea", {class: "commentbox", rows: 2, maxlength: "4000", placeholder: "Steer the worker or note a decision", "aria-label": "Comment"});
+  box.value = ui.drafts[task.id] || "";
+  box.addEventListener("input", () => { ui.drafts[task.id] = box.value; });
+  const kind = task.kind === "decide" ? "Your decision" : task.kind === "deploy" ? "Deploy" : task.kind === "message" ? "Message" : "Build work";
+  return [
+    el("div", {class: "band"}),
+    el("header", {}, el("span", {class: "disc"}, phase.n),
+      el("div", {}, el("small", {}, `Line ${phase.n}: ${phase.title}`), el("h2", {}, task.title)),
+      el("button", {class: "x", type: "button", "aria-label": "Close", onclick: closePanel}, "✕")),
+    el("div", {class: "facts"},
+      el("div", {}, el("small", {}, "Status"), el("b", {}, LABEL[state])),
+      el("div", {}, el("small", {}, "Updated"), el("b", {}, ago(task.updated_at) || "Not yet")),
+      el("div", {}, el("small", {}, "Worker"), el("b", {}, task.launch ? task.launch.name : "None attached")),
+      el("div", {}, el("small", {}, "Kind"), el("b", {}, kind))),
+    linkRow(task.links),
+    stall ? el("div", {class: "alert"}, el("b", {}, "Stalled. "), stall.reason, el("div", {class: "why"}, "The station says Running but no worker is working on it. Use Resume worker to copy a prompt that restarts it.")) : null,
+    actions.filter(a => SEALED.has(a)).map(a => sealCard(a, task, warning)),
+    plain.length || blocked ? el("div", {class: "sec"}, el("h4", {}, "Actions"), el("div", {class: "btns"}, plain),
+      blocked && !finished(task) ? el("p", {class: "why"}, blocked) : null) : null,
+    (task.after || []).length ? el("div", {class: "sec"}, el("h4", {}, "Arrives after"), el("ul", {class: "stops"}, task.after.map(ref => {
+      const d = byId[ref];
+      return el("li", {}, d ? el("button", {type: "button", onclick: () => go(projectHref(v.state.build, ref))}, d.title) : `${ref} (removed)`,
+        d ? el("span", {class: "soft"}, ` (${LABEL[look(d)].toLowerCase()})`) : null);
+    }))) : null,
+    el("div", {class: "sec"}, el("h4", {}, "What it does"), el("p", {}, task.description || el("span", {class: "soft"}, "No description yet. Edit the station to add one."))),
+    task.note ? el("div", {class: "sec"}, el("h4", {}, "Last result"), el("p", {}, task.note)) : null,
+    task.fail ? el("div", {class: "sec"}, el("h4", {}, "If it fails"), spur(task)) : null,
+    el("div", {class: "sec"}, el("h4", {}, "Worker"),
+      task.launch ? el("dl", {class: "kv"},
+        el("dt", {}, "Name"), el("dd", {class: "mono"}, task.launch.name),
+        el("dt", {}, "Live"), el("dd", {}, worker ? (worker.live ? `yes, ${worker.activity || worker.state || "working"}` : `no, ${worker.msg || "exited"}`) : task.status === "running" ? "checking" : "not checked while idle"),
+        el("dt", {}, "Runs as"), el("dd", {}, task.launch.mode === "infra" ? "infra" : task.launch.customer, task.launch.attached ? ", attached" : "", `, ${task.launch.billing}`),
+        task.launch.task_file ? [el("dt", {}, "Brief"), el("dd", {class: "mono"}, task.launch.task_file)] : null,
+        req ? [el("dt", {}, "Last press"), el("dd", {}, `${req.kind}, ${req.state}${req.result ? `: ${req.result}` : ""}`)] : null,
+        req?.log ? [el("dt", {}, "Log"), el("dd", {class: "mono"}, req.log)] : null)
+        : el("p", {class: "why"}, "No worker yet. Start worker writes a brief from this station, what it arrives after, the goal and the comments.")),
+    el("div", {class: "sec"}, el("h4", {}, `Comments (${comments.length})`),
+      comments.map(c => el("div", {class: "cm"}, el("b", {}, `${c.by}, ${stamp(c.at)}`), c.text)),
+      el("div", {class: "compose"}, box, el("button", {class: "btn", type: "button", onclick: () => addComment(task, box)}, "Post")),
+      el("p", {class: "why"}, "Comments go into the worker's brief when it starts or restarts. Resume sends new ones to a live worker.")),
+    el("div", {class: "sec"}, el("h4", {}, "Change"), el("div", {class: "btns"},
+      el("button", {class: "btn", type: "button", disabled: v.state.archived, onclick: () => { ui.editing = task.id; put($("panel"), taskForm(task)); }}, "Edit station"),
+      el("button", {class: "btn danger", type: "button", onclick: () => deleteTask(task)}, "Delete station"))),
+  ];
+}
+
+function sealCard(action, task, warning) {
+  const deploy = action === "queue-deploy";
+  const dest = deploy ? el("input", {type: "text", maxlength: "200", value: task.destination || "", placeholder: "Where it deploys, for example the UAT2 test service", "aria-label": "Destination"}) : null;
+  const lead = deploy
+    ? "Holding seals your approval to deploy this one change to the destination below only. The worker backs up first, checks after, and rolls back if the check fails."
+    : "Holding records your approval and marks this station built. No worker starts.";
+  const wait = !warning ? "" : deploy ? " The deploy waits in the queue until it has." : " You can still approve now.";
+  const label = el("span", {}, deploy ? "Hold to approve and queue deploy" : "Hold to approve");
+  const button = el("button", {class: "hold", type: "button"}, label, el("span", {class: "rail"}, el("i")));
+  const ready = () => { button.disabled = Boolean(deploy && !dest.value.trim()); };
+  if (dest) { dest.addEventListener("input", ready); ready(); }
+  hold(button, async () => {
+    const payload = {build: ui.view.state.build, kind: deploy ? "queue" : "approve", task: task.id};
+    if (deploy) Object.assign(payload, {mode: "deploy", destination: dest.value.trim()});
+    try {
+      const res = await api("/api/request", payload);
+      label.textContent = deploy ? `Approved, deploy to ${dest.value.trim()} queued` : "Approved by you";
+      toast(res.ok);
+      await refresh(true);
+    } catch (e) {
+      label.textContent = e.message;
+      button.classList.remove("is-sealed");
+      button.style.setProperty("--p", 0);
+      button.disabled = false;
+    }
+  });
+  return el("div", {class: "seal"}, el("div", {class: "seal-card"},
+    warning ? el("div", {class: "warn", role: "note"}, el("span", {"aria-hidden": "true"}, "⚠"), el("span", {}, `${warning}.${wait}`)) : null,
+    el("p", {}, lead),
+    deploy ? [el("label", {}, "Destination"), dest] : null,
+    button,
+    el("small", {}, "Press and hold for 1.5 seconds. Letting go early cancels.")));
+}
+
+function hold(button, done) {
+  const ms = cssNum("--hold-ms");
+  let start = 0, raf = 0;
+  const set = p => button.style.setProperty("--p", p);
+  const tick = now => {
+    const p = Math.min(1, (now - start) / ms);
+    set(p);
+    if (p < 1) { raf = requestAnimationFrame(tick); return; }
+    button.classList.remove("is-holding");
+    button.classList.add("is-sealed");
+    button.disabled = true;
+    start = 0;
+    done();
+  };
+  const begin = e => {
+    if (button.disabled || start) return;
+    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    start = performance.now();
+    button.classList.add("is-holding");
+    raf = requestAnimationFrame(tick);
+  };
+  const end = () => {
+    if (!start || button.classList.contains("is-sealed")) return;
+    cancelAnimationFrame(raf); start = 0; set(0); button.classList.remove("is-holding");
+  };
+  button.addEventListener("pointerdown", begin);
+  button.addEventListener("keydown", begin);
+  for (const ev of ["pointerup", "pointerleave", "pointercancel", "keyup", "blur"]) button.addEventListener(ev, end);
+}
+
+async function addComment(task, box) {
+  const text = box.value.trim();
+  if (!text) { box.focus(); return; }
+  try {
+    await api("/api/task/comment", {build: ui.view.state.build, task: task.id, text});
+    ui.drafts[task.id] = ""; box.value = "";
+    box.blur();
+    toast("Comment posted");
+    await refresh(true);
+  } catch (e) { toast(e.message); }
+}
+
+function taskForm(task) {
+  const s = ui.view.state, byId = tasksById();
+  const others = s.tasks.filter(t => !task || t.id !== task.id);
+  const title = el("input", {type: "text", maxlength: "200", value: task?.title || "", required: true});
+  const desc = el("textarea", {rows: 4, maxlength: "4000"});
+  desc.value = task?.description || "";
+  const phases = phaseList(s);
+  const defaultPhase = task?.phase || (phases[phases.length - 1]?.id ?? "");
+  const phaseSel = el("select", {}, phases.map(p => el("option", {value: p.id, selected: p.id === defaultPhase}, `Line ${p.n}: ${p.title}`)), el("option", {value: "__new"}, "New line…"));
+  if (!phases.length) phaseSel.value = "__new";
+  const phaseNew = el("input", {type: "text", maxlength: "120", placeholder: phases.length ? "Name of the new line" : "Name of the first line, or leave blank for Tasks"});
+  phaseNew.hidden = phaseSel.value !== "__new";
+  phaseSel.addEventListener("change", () => { phaseNew.hidden = phaseSel.value !== "__new"; });
+  const after = new Set(task?.after || []);
+  const checks = el("div", {class: "checks"}, others.length ? others.map(t => {
+    const loops = task && reachable(byId, t.id, task.id);
+    return el("label", {class: `s-${look(t)}`, title: loops ? "That station already arrives after this one" : ""},
+      el("input", {type: "checkbox", value: t.id, checked: after.has(t.id), disabled: loops}), el("span", {class: "dot", "aria-hidden": "true"}), t.title);
+  }) : el("span", {class: "soft"}, "No other stations yet."));
+  const failLabel = el("input", {type: "text", maxlength: "200", value: task?.fail?.label || "", placeholder: "For example: not ready, restart and check again"});
+  const failNext = el("select", {}, el("option", {value: FAIL_END}, "■ Stop and report"),
+    task ? el("option", {value: task.id, selected: task.fail?.next === task.id}, "↺ Try this station again") : null,
+    others.map(t => el("option", {value: t.id, selected: task?.fail?.next === t.id}, `↺ Back to ${t.title}`)));
+  const kind = el("select", {}, KINDS.map(([k, label]) => el("option", {value: k, selected: (task?.kind || "") === k}, label)));
+  const dest = el("input", {type: "text", maxlength: "200", value: task?.destination || "", placeholder: "Where a deploy goes, for example the UAT2 test service"});
+  const destField = el("div", {class: "field"}, el("label", {}, "Destination"), dest);
+  destField.hidden = kind.value !== "deploy";
+  kind.addEventListener("change", () => { destField.hidden = kind.value !== "deploy"; });
+  const err = el("p", {class: "err"});
+  const save = async () => {
+    err.textContent = "";
+    const body = {build: s.build, title: title.value.trim(), description: desc.value.trim(),
+      after: [...checks.querySelectorAll("input:checked")].map(c => c.value),
+      fail: failLabel.value.trim() ? {label: failLabel.value.trim(), next: failNext.value} : null,
+      kind: kind.value, destination: kind.value === "deploy" ? dest.value.trim() : ""};
+    if (phaseSel.value !== "__new") body.phase = phaseSel.value;
+    else if (phaseNew.value.trim()) body.phase_title = phaseNew.value.trim();
+    else if (phases.length) { err.textContent = "Name the new line."; return; }
+    if (!body.title) { err.textContent = "Give the station a title."; return; }
+    try {
+      if (task) {
+        body.task = task.id;
+        await api("/api/task/edit", body);
+        toast("Station saved");
+        ui.editing = false;
+        await refresh(true);
+      } else {
+        if (!body.fail) delete body.fail;
+        const res = await api("/api/task/add", body);
+        toast("Station added");
+        ui.editing = false;
+        go(projectHref(s.build, res.task.id));
+      }
+    } catch (e) { err.textContent = e.message; }
+  };
+  const cancel = () => { ui.editing = false; if (task) renderPanel(); else closePanel(); };
+  return el("form", {onsubmit: e => { e.preventDefault(); save(); }},
+    el("div", {class: "band"}),
+    el("header", {}, el("span", {class: "disc"}, "+"), el("div", {}, el("small", {}, task ? "Edit station" : "New station"), el("h2", {}, task ? task.title : "Add a station")),
+      el("button", {class: "x", type: "button", "aria-label": "Close", onclick: cancel}, "✕")),
+    el("div", {class: "form"},
+      task ? null : el("p", {class: "why"}, "The map places it by what it arrives after."),
+      el("div", {class: "field"}, el("label", {}, "Title"), title),
+      el("div", {class: "field"}, el("label", {}, "What it does"), desc),
+      el("div", {class: "field"}, el("label", {}, "Line"), phaseSel, phaseNew),
+      el("div", {class: "field"}, el("span", {class: "label"}, "Arrives after"), checks, el("div", {class: "hint"}, "A worker can't start here until every ticked station is built.")),
+      el("div", {class: "field"}, el("label", {}, "If it fails"), failLabel, failNext),
+      el("div", {class: "field"}, el("label", {}, "Kind"), kind), destField,
+      err,
+      el("div", {class: "btns"}, el("button", {class: "btn pri", type: "submit"}, task ? "Save station" : "Add station"), el("button", {class: "btn", type: "button", onclick: cancel}, "Cancel"))));
+}
+
+function dialog({title, body, okText, okClass = "pri", onOk}) {
+  const dlg = $("dlg");
+  $("dlgtitle").textContent = title;
+  put($("dlgbody"), body);
+  $("dlgerr").textContent = "";
+  const ok = $("dlgok");
+  ok.textContent = okText; ok.className = `btn ${okClass}`; ok.disabled = false;
+  $("dlgform").onsubmit = async e => {
+    if (e.submitter && e.submitter.value === "cancel") return;
+    e.preventDefault();
+    ok.disabled = true;
+    try { await onOk(); dlg.close(); }
+    catch (err) { $("dlgerr").textContent = err.message; ok.disabled = false; }
+  };
+  dlg.showModal();
+  $("dlgbody").querySelector("input,textarea,select")?.focus();
+}
+
+function confirmText(action, task) {
+  const name = task ? `“${task.title}”` : `every ready station on ${ui.view.state.title}`;
+  const worker = task?.launch ? ` worker ${task.launch.name}` : "";
+  const stall = task && stallOf(task.id);
+  const stalled = stall ? ` The station is stalled (${stall.reason}).` : "";
+  return {
+    start: `Start ${name} from its saved launch record once a slot is free. The brief adds the goal, what it arrives after and the comments.`,
+    queue: `Start a worker for ${name}. The runner writes a brief from the station, the goal, what it arrives after and the comments, then starts it in queue order once a slot is free. A build job never deploys.${stalled}`,
+    resume: `Re-attach a waiter to the live${worker}. New comments are sent to it first. Nothing restarts.`,
+    restart: `Start a fresh${worker} for ${name} with a brief that includes the latest comments. A live worker that is blocked or errored is closed first. A working one is left alone.${stalled}`,
+    cancel: `Take ${name} out of the queue. Nothing has started yet.`,
+  }[action];
+}
+function ask(action, task) {
+  const build = ui.view.state.build;
+  dialog({
+    title: task ? `${ACTION_LABEL[action]}: ${task.title}` : "Start every ready station",
+    body: el("p", {}, confirmText(action, task)),
+    okText: task ? ACTION_LABEL[action] : "Start every ready station",
+    onOk: async () => {
+      if (action === "cancel") {
+        await api("/api/cancel", {build, request: pendingRequest(task.id).id});
+        toast("Taken out of the queue");
+      } else {
+        const payload = {build, kind: action, task: task ? task.id : null};
+        if (action === "queue") payload.mode = "build";
+        toast((await api("/api/request", payload)).ok);
+      }
+      await refresh(true);
+    },
+  });
+}
+
+function attach(task) {
+  const name = el("input", {type: "text", maxlength: "32", pattern: "[a-z0-9_-]{1,32}", placeholder: "Worker name"});
+  dialog({
+    title: `Attach worker: ${task.title}`,
+    body: [el("p", {}, "Link a worker you started outside the app. The app checks the terminal is live, marks the station Running and watches the worker until it ends. Comments added after this reach it on Resume."),
+      el("div", {class: "field"}, el("label", {}, "Worker name"), name)],
+    okText: "Attach worker",
+    onOk: async () => {
+      if (!name.value.trim()) throw new Error("Type the worker's terminal name.");
+      await api("/api/task/attach", {build: ui.view.state.build, task: task.id, worker: name.value.trim()});
+      toast(`Attached ${name.value.trim()}`);
+      await refresh(true);
+    },
+  });
+}
+function deleteTask(task) {
+  dialog({
+    title: `Delete “${task.title}”?`,
+    body: el("p", {}, "It moves to the trash with its comments. Stations that arrive after it lose that link. Restore it, links included, from Trash on the network page."),
+    okText: "Move to trash", okClass: "danger",
+    onOk: async () => {
+      await api("/api/task/delete", {build: ui.view.state.build, task: task.id});
+      toast("Moved to trash");
+      go(projectHref(ui.view.state.build));
+      await refresh(true);
+    },
+  });
+}
+function deleteProject() {
+  const s = ui.view.state;
+  dialog({
+    title: `Delete project “${s.title}”?`,
+    body: el("p", {}, "The whole line, its stations and comments move to the trash beside the build files. Nothing is erased. Restore it from Trash on the network page."),
+    okText: "Move project to trash", okClass: "danger",
+    onOk: async () => {
+      await api("/api/project/delete", {build: s.build});
+      toast("Project moved to trash");
+      go("#/home");
+    },
+  });
+}
+
+function customerField(selected) {
+  const routed = ui.ws.customers.filter(c => c.routed), other = ui.ws.customers.filter(c => !c.routed);
+  const select = el("select", {"aria-label": "Customer"}, el("option", {value: ""}, "Choose a customer"),
+    el("optgroup", {label: "Routed customers"}, routed.map(c => el("option", {value: c.key, selected: c.key === selected}, c.key === c.label ? c.key : `${c.label} (${c.key})`))),
+    other.length ? el("optgroup", {label: "Generic keys in use"}, other.map(c => el("option", {value: c.key, selected: c.key === selected}, c.key))) : null,
+    el("option", {value: "__new"}, "New generic key…"));
+  const custom = el("input", {type: "text", placeholder: "Generic key, for example acme", maxlength: "64"});
+  custom.hidden = true;
+  select.addEventListener("change", () => { custom.hidden = select.value !== "__new"; if (!custom.hidden) custom.focus(); });
+  return {nodes: [select, custom], value: () => select.value === "__new" ? custom.value.trim() : select.value};
+}
+function openNewProject() {
+  if (!ui.ws) return;
+  const name = el("input", {type: "text", maxlength: "120", placeholder: "Seat selection in chat", required: true});
+  const customer = customerField("");
+  const goal = el("textarea", {rows: 3, maxlength: "2000", placeholder: "What the project delivers and how you will know it works"});
+  dialog({
+    title: "New project",
+    body: [el("p", {}, "Draws a new line with its goal and no stations yet."),
+      el("div", {class: "field"}, el("label", {}, "Name"), name),
+      el("div", {class: "field"}, el("label", {}, "Customer"), customer.nodes, el("div", {class: "hint"}, "One project serves one customer. Use infra for workspace tooling.")),
+      el("div", {class: "field"}, el("label", {}, "Goal"), goal)],
+    okText: "Create project",
+    onOk: async () => {
+      if (!name.value.trim()) throw new Error("Give the project a name.");
+      if (!customer.value()) throw new Error("Choose a customer or type a generic key.");
+      const res = await api("/api/project/create", {name: name.value.trim(), customer: customer.value(), goal: goal.value.trim()});
+      toast(`Created ${name.value.trim()}`);
+      await loadWorkspace(true);
+      go(projectHref(res.build));
+    },
+  });
+}
+function openEditProject() {
+  const s = ui.view?.state;
+  if (!s) return;
+  const name = el("input", {type: "text", maxlength: "120", value: s.title, required: true});
+  const customer = customerField(s.customer || "");
+  const goal = el("textarea", {rows: 3, maxlength: "2000"}, s.goal || "");
+  const now = el("input", {type: "text", maxlength: "2000", value: s.now || "", placeholder: "One line on where the project stands"});
+  const plan = el("input", {type: "text", maxlength: "2000", value: s.plan || "", placeholder: "Path or link to the plan"});
+  dialog({
+    title: "Edit project",
+    body: [el("div", {class: "field"}, el("label", {}, "Name"), name),
+      el("div", {class: "field"}, el("label", {}, "Customer"), customer.nodes, el("div", {class: "hint"}, "A project with worker launch records keeps its customer.")),
+      el("div", {class: "field"}, el("label", {}, "Goal"), goal), el("div", {class: "field"}, el("label", {}, "Now"), now),
+      el("div", {class: "field"}, el("label", {}, "Plan"), plan)],
+    okText: "Save changes",
+    onOk: async () => {
+      const body = {build: s.build, name: name.value.trim(), goal: goal.value.trim(), now: now.value.trim(), plan: plan.value.trim()};
+      if (customer.value() && customer.value() !== s.customer) body.customer = customer.value();
+      if (!s.plan && !body.plan) delete body.plan;
+      await api("/api/project/edit", body);
+      toast("Saved changes");
+      await refresh(true);
+    },
+  });
+}
+function toggleArchive() {
+  const s = ui.view.state, archiving = !s.archived;
+  dialog({
+    title: archiving ? `Archive ${s.title}` : `Restore ${s.title}`,
+    body: el("p", {}, archiving ? "Takes the line off the network bar and turns its actions off. The file stays and you can restore it any time." : "Puts the line back on the network bar and turns its actions on."),
+    okText: archiving ? "Archive project" : "Restore project",
+    onOk: async () => { await api("/api/project/archive", {build: s.build, archived: archiving}); toast(archiving ? "Archived" : "Restored"); await refresh(true); },
+  });
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("theme").textContent = theme === "dark" ? "Light" : "Dark";
+  store.set(THEME_KEY, theme);
+  if (ui.view || ui.ws) renderAll();
+}
+
+function renderAll() {
+  renderBar();
+  document.body.classList.toggle("panel-open", panelOpen());
+  if (ui.route.name === "project") renderProject();
+  else if (ui.ws) renderHome();
+  else put($("page"), ui.error ? el("div", {class: "banner"}, ui.error) : el("p", {class: "soft"}, "Loading…"));
+  renderPanel();
+}
+
+function quietWorkers(workers) {
+  return Object.fromEntries(Object.entries(workers || {}).map(([id, w]) => [id, {...w, line: "", msg: ""}]));
+}
+async function loadWorkspace(force) {
+  const ws = await api("/api/workspace");
+  const project = ui.route.name === "project";
+  const key = JSON.stringify(project ? {...ws, lanes: null, running: ws.running.map(r => r.task)} : ws);
+  ui.ws = ws;
+  if (force || key !== ui.wsKey) { ui.wsKey = key; return true; }
+  return false;
+}
+async function loadProject(force) {
+  if (ui.route.name !== "project") { ui.view = null; return false; }
+  const view = await api(`/api/build?name=${encodeURIComponent(ui.route.build)}`);
+  const key = JSON.stringify([view.state.revision, view.queued, quietWorkers(view.workers), view.actions, view.runner.live]);
+  const changed = force || ui.view?.state.build !== view.state.build || key !== ui.viewKey;
+  ui.view = view; ui.viewKey = key;
+  return changed;
+}
+async function refresh(force) {
+  try {
+    const a = await loadWorkspace(force);
+    const b = await loadProject(force);
+    const hadError = Boolean(ui.error);
+    ui.error = "";
+    const stripKey = JSON.stringify(ui.route.name === "project" ? ui.view?.lanes : ui.ws?.lanes);
+    const stripChanged = stripKey !== ui.stripKey;
+    ui.stripKey = stripKey;
+    if (a || b || hadError) renderAll();
+    else if (stripChanged) renderStrip();
+  } catch (e) {
+    ui.error = e.message;
+    renderAll();
+  }
+}
+async function route() {
+  const previous = ui.route;
+  ui.route = parseRoute();
+  if (previous.build !== ui.route.build) { ui.view = null; ui.lastStates = {}; }
+  if (previous.task !== ui.route.task || previous.adding !== ui.route.adding) ui.editing = false;
+  renderAll();
+  await refresh(true);
+}
+
+$("newproject").addEventListener("click", openNewProject);
+$("theme").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("dlg").open && !$("panel").hidden) closePanel(); });
+window.addEventListener("hashchange", route);
+let resizeTimer = 0;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { setNetHeight(); if (ui.route.name === "project" && ui.mode === "map") renderProject(); }, 120); });
+document.fonts?.ready.then(() => { if (ui.view) renderProject(); });
+
+(async () => {
+  applyTheme(store.get(THEME_KEY) === "dark" ? "dark" : "light");
+  ui.token = takeToken();
+  if (!ui.token) { put($("page"), el("div", {class: "banner"}, "No token. Open the URL printed when the app started.")); return; }
+  await route();
+  setInterval(() => refresh(false), POLL_MS);
+  setInterval(tickDurations, 20000);
+})();
+</script>
+</body>
+</html>

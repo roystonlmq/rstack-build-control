@@ -1,0 +1,67 @@
+---
+name: build-control
+description: Track a multi-step build as a Line map, record each station's result, link the workers doing the work, and run the local control app. Use when an agent is asked to "track this build", "seed a project in build control", "record the result of this step", "link this worker to a station", "show the Line map", or "start the build app".
+---
+
+Build control keeps one JSON file per build, one station per task, and a local web app that draws the stations as a transit-style Line map. Agents write to the files through one CLI. People press buttons in the app.
+
+Run everything from the repo root, or install the repo on `PYTHONPATH`. State lives in `$BUILD_STATE_DIR` (default `~/.rstack-build-control/builds`).
+
+## Seed a project
+
+1. Pick a build id: lowercase letters, digits and hyphens, up to 64 characters.
+2. Create it. `--customer` names the client the build serves, or `infra` for internal work. One build serves one client, so two clients never share a worker's context.
+
+```
+python3 -m build_control state init <build> --title "<title>" --customer <client|infra> --goal "<what it is for>"
+```
+
+3. Add stations. A station is a task. Group them into lines with `--phase`; the first phase added is the first line. `--after` names a station that must finish first and can repeat.
+
+```
+python3 -m build_control state add <build> <task-id> --phase design --phase-title Design --title "<title>" --description "<what it does>" --after <other-task-id>
+```
+
+Task kinds change the buttons the app offers:
+- `--kind deploy` with `--destination "<where>"` gets Queue deploy, which needs a sealed human approval.
+- `--kind decide` is a decision the person makes with Approve.
+- `--kind message` is never queued; a person sends it.
+- Add `--fail "<what happens on failure>" --fail-next <task-id|end>` to draw the failure path.
+
+Set `BUILD_STATE_BY=<your name>` so history shows who made each change.
+
+## Record station results
+
+```
+python3 -m build_control state set <build> <task-id> running --note "<one line>"
+python3 -m build_control state set <build> <task-id> done --note "result: <what shipped>"
+python3 -m build_control state link <build> <task-id> <url> --label "PR #12"
+```
+
+Statuses: `not-started`, `running`, `done`, `failed`, `blocked`, `needs-you`, `skipped`. Use `needs-you` when a person must act. End a worker's final message with one of `result: <summary>`, `needs input: <question>` or `failed: <reason>`; the runner reads that marker from the worker's screen and records it.
+
+Never mark an approval or a deploy approved from the CLI. Those requests are accepted only from the app, which seals them.
+
+## Link workers
+
+A worker is anything that does a station's work. Link one in the app with "Attach worker", or let the runner link a live worker whose launch record names the station. Workers are files in `$BUILD_CONTROL_WORKERS_DIR` (default `~/.rstack-build-control/workers`):
+
+- `<name>.json`: `{"state": "live", "status": {"state": "working", "msg": ""}}`. Status states: `working`, `idle`, `done`, `blocked`, `error`.
+- `<name>.last.txt`: the worker's latest screen or log, including the final marker line.
+- `<name>.launch.json`: optional `{"name": "<name>", "task": "task <id> in <build>"}`, so the runner can match the worker to a station.
+
+To let the app start and resume workers, set `BUILD_CONTROL_LAUNCH` and `BUILD_CONTROL_AWAIT` to command templates (see the README). To use another worker system, point `BUILD_CONTROL_BACKEND` at a module that exposes a backend; `examples/herdr_backend.py` is one.
+
+## Start the app
+
+```
+python3 -m build_control serve
+```
+
+It binds to `127.0.0.1` only, prints a URL with a token, and starts the runner that acts on button presses. Open the printed URL. Pass `--no-runner` to serve the page only. `python3 -m build_control demo` seeds a fictional example project to look at first.
+
+## Check your work
+
+- `python3 -m build_control state show <build>` prints the build as text. Add `--json` for the raw file.
+- Confirm each station you changed shows the status and link you meant.
+- Run the tests with `python3 -m unittest discover -s tests -t .`.
