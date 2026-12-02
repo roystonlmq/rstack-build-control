@@ -2,9 +2,9 @@
 
 A local control app for multi-step builds, drawn as a transit-style Line map. Each build is a JSON file. Each task is a station on a line. Agents record results with one CLI. You watch, approve and restart from a web page. It is part of the rstack toolkit and ships with an rstack skill that tells an agent how to use it.
 
-![The Line map for the demo project](docs/line-map.png)
+![The Process view for the demo project](docs/line-map.png)
 
-The screenshot is the bundled fictional demo project. The top band lists what is running, stalled, up next and waiting. The map shows lines (phases), stations (tasks), dependencies and failure paths.
+The screenshot is the bundled fictional demo project. The strip under the header counts steps that are failed or stalled, planned, built and deployed, and What needs me steps through the stuck ones. Process shows lines (phases) of stations (tasks). Architecture shows the parts of the system the build changes.
 
 ## What it does
 
@@ -51,15 +51,40 @@ python3 -m build_control state link my-build design https://github.com/example-o
 python3 -m build_control state hold my-build design --reason "another check is using the browser" --on "the staging browser"
 python3 -m build_control state release my-build design
 python3 -m build_control state show my-build
+python3 -m build_control state edit my-build design --kind deploy --parts orders,menu
 ```
+
+`edit <build> <task> [--kind K] [--destination D] [--parts a,b]` changes those fields on an existing task. An empty value clears it. `add` also takes `--parts`. Parts are architecture component ids: the task is written into each named component's `stations` list and removed from the others, so `stations` stays the one record of which steps touch which part. An unknown part, or a build with no architecture, is refused.
 
 A hold stops a station for a reason that isn't another station, such as a shared resource. A held station can't start or queue, a start request already waiting stays queued until the hold is released, and the map shows it as Held.
 
 `--customer` is the client key a build serves, or `infra` for internal work. A build serves one client, so two clients never share a worker's context.
 
+## Process and Architecture views
+
+A project page has two views of one build, Process and Architecture, switched by one toggle. Every step and part takes one of four states, drawn by shape so they read without colour:
+
+| State | Mark | Comes from |
+|---|---|---|
+| Failed or stalled | red triangle | failed, needs-you, a running step whose worker stalled, held, blocked with a recorded reason, or a decide step whose `after` tasks are done |
+| Planned | ring (spinning while running) | not started, running, or blocked with no reason |
+| Built | ticked circle | done or skipped |
+| Deployed | arrow square | done with kind `deploy`, `promote`, `release` or `rollout`. The title is never read for this |
+
+`state.line_view` computes these states once, and `GET /api/build` serves them as `line`.
+
+- Hold and blocked-with-a-reason count as Failed or stalled, because both need a person.
+- Deployed comes only from the step kind. Set it with `edit <build> <task> --kind deploy`.
+- A stuck step should name the parts it touches. With none linked, the step panel shows a "No parts linked" nudge and the stuck reason appears on the Process view only. Status changes are never blocked for a missing link.
+- Architecture connections stay hidden until a part is tapped.
+
+Process lists each phase as a line of stations. Runs of 3 or more built stations fold into one row, stuck stations show their reason in red, and there are no dependency lines: Waits on, Unblocks and Parts it changes sit in the tap detail, and each link there leaves a Back trail. Architecture draws zones and parts with frames for new, changed, existing and retired, each part named with chips for its steps (+N beyond two). A strip under the header counts the four states. A count filters both views when tapped, and the strip folds to one line. What needs me steps through every stuck item in turn. The detail opens as a side panel on a laptop and a bottom sheet on a phone.
+
+Deep links: `#/p/<build>`, `#/p/<build>/process`, `#/p/<build>/arch`, then `/step/<task>` or `/part/<component>`, for example `#/p/my-build/arch/step/design`. The older `#/p/<build>/t/<task>` still opens the step in the last view used.
+
 ## Architecture tab
 
-A build can carry a map of the system it changes, drawn on the app's Architecture tab as a network of zones, components and connections. Each component names the stations that build it, so its disc shows their live status and line colour.
+A build can carry a map of the system it changes, drawn on the app's Architecture view as a network of zones, components and connections. Each component names the stations that build it, so its disc shows their live status and line colour.
 
 ```
 python3 -m build_control state arch-zone my-build site --name "Web site" --width 2

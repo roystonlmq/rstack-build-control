@@ -25,6 +25,8 @@
   --rail-ink:#4A4D52;--overlay:rgba(32,33,36,.35);--focus:#202124;
   --stall:#E07A00;--fail:#D3261B;--held:#4B3FB8;--you:#FFD23F;--you-ink:#202124;--you-wash:#FFF8DB;--ok:#2E8540;
   --track-unbuilt:#B9BDC3;--spur:#9AA0A6;--train:#202124;--train-light:#FFD23F;
+  --planned:#7B8691;--built:#1F5FB8;--built-soft:#5D8FD6;--deployed:#0F7D47;--alert:#D1261B;--alert-wash:#FFF1EF;--alert-ink:#5A120D;
+  --flash:#F2B705;--sign-bg:#14212D;--sign-ink:#FFFFFF;--sign-soft:#AAB6C1;
   --line-1:#E2531B;--line-2:#1E5AA8;--line-3:#E9A100;--line-4:#2E8540;--line-5:#8E3A8C;--line-6:#0F8B8D;--line-7:#C2185B;--line-8:#6D4C41;
 }
 [data-theme="dark"]{
@@ -33,6 +35,8 @@
   --rail-ink:#555A62;--overlay:rgba(0,0,0,.55);--focus:#ECEDEF;
   --stall:#FF9A2E;--fail:#FF5A4E;--held:#9A8CFF;--you:#FFD23F;--you-ink:#15171A;--you-wash:#3A3214;--ok:#4CC26A;
   --track-unbuilt:#4D525A;--spur:#6F757E;--train:#ECEDEF;--train-light:#FFD23F;
+  --planned:#8D98A3;--built:#4F8EE6;--built-soft:#3A6FB8;--deployed:#2FAE6B;--alert:#FF5A4E;--alert-wash:#3A1714;--alert-ink:#FFD5D0;
+  --flash:#F2B705;--sign-bg:#0D151C;--sign-ink:#ECEDEF;--sign-soft:#97A4B0;
   --line-1:#FF7A45;--line-2:#5B9BF0;--line-3:#F5BC2E;--line-4:#4CC26A;--line-5:#C97BC6;--line-6:#38C2C4;--line-7:#F0629A;--line-8:#B08A7C;
 }
 .ln-1{--line:var(--line-1)}.ln-2{--line:var(--line-2)}.ln-3{--line:var(--line-3)}.ln-4{--line:var(--line-4)}
@@ -104,87 +108,16 @@ body.panel-open .layout{grid-template-columns:minmax(0,1fr) var(--poster-w)}
 .toolbar .spacer{flex:1}
 .banner{margin:var(--sp-4) 0;padding:var(--sp-3) var(--sp-4);border:var(--line-rule) solid var(--fail);color:var(--fail);font-weight:var(--fw-label)}
 
-.plan{position:relative;display:grid;grid-template-columns:repeat(var(--cols,3),var(--stn-w));column-gap:var(--col-gap);row-gap:var(--row-gap);justify-content:center;padding:var(--sp-6) 0 var(--sp-4) var(--gutter)}
-.plan svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.plan svg.wires{z-index:0}
-.plan svg.trains{z-index:3}
-.lineid{grid-column:1/-1;display:flex;align-items:center;gap:var(--sp-3);margin:var(--sp-4) 0 calc(var(--sp-2) - var(--row-gap) / 2) calc(-1 * var(--gutter));position:relative;z-index:1}
-.lineid .disc{width:var(--disc);height:var(--disc);font-size:var(--fs-lg)}
-.lineid h2{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-heavy);background:var(--bg);padding:2px var(--sp-2)}
-.lineid .bar{height:var(--line-heavy);flex:1;max-width:220px;border-radius:4px;background:var(--line)}
-.lineid small{font-size:var(--fs-sm);color:var(--soft);background:var(--bg);padding:2px var(--sp-1)}
 
-.stn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:34px 1fr;align-items:start;position:relative;z-index:1;min-width:0}
-.dot{position:relative;z-index:4;width:var(--dot);height:var(--dot);margin:4px 0 0 6px;border-radius:50%;background:var(--bg);border:var(--dot-ring) solid var(--ink)}
-.card{display:flex;flex-direction:column;gap:var(--sp-1);padding:3px 4px 4px 2px;background:var(--bg);min-width:0}
-.stn h3{margin:0;font-size:var(--fs-base);font-weight:var(--fw-strong);line-height:1.22;overflow-wrap:anywhere}
-.stn .sum{margin:0;font-size:var(--fs-sm);line-height:1.35;color:var(--soft);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.stn .st{display:flex;flex-wrap:wrap;gap:0 var(--sp-2);align-items:baseline;font-size:var(--fs-sm);font-weight:var(--fw-strong)}
-.stn .st em{font-style:normal;font-weight:var(--fw-body);color:var(--soft)}
-.stn:hover h3{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}
-.stn.is-open .card{box-shadow:0 0 0 var(--line-rule) var(--ink);background:var(--surface-alt)}
-.stn.changed .dot{animation:arrive .7s var(--motion-ease) 2}
-@keyframes arrive{50%{box-shadow:0 0 0 7px var(--you)}}
 
-.s-deployed .dot::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--ink)}
-.s-running .dot{background:var(--you)}
-.s-queued .dot{border-color:var(--soft);border-width:3px}
-.s-planned .dot,.s-skipped .dot{border:3px dashed var(--faint)}
-.s-planned h3,.s-skipped h3{color:var(--soft)}
-.s-skipped h3{text-decoration:line-through}
-.s-stalled .dot{border-color:var(--stall)}
-.s-stalled .st,.s-blocked .st{color:var(--stall)}
-.s-blocked .dot{border-color:var(--stall)}
-.s-blocked .dot::before,.s-blocked .dot::after{content:"";position:absolute;top:3px;bottom:3px;width:2.5px;background:var(--stall)}
-.s-blocked .dot::before{left:3.5px}.s-blocked .dot::after{right:3.5px}
-.s-failed .dot{border-color:var(--fail);background:var(--fail)}
-.s-failed .dot::before,.s-failed .dot::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:2.5px;background:var(--bg);transform:translate(-50%,-50%) rotate(45deg)}
-.s-failed .dot::after{transform:translate(-50%,-50%) rotate(-45deg)}
-.s-failed .st{color:var(--fail)}
-.s-held .dot{border-color:var(--held);background:var(--held)}
-.s-held .dot::after{content:"";position:absolute;left:3px;right:3px;top:50%;height:3px;margin-top:-1.5px;background:var(--bg)}
-.s-held .st{color:var(--held)}
-.s-needs-you .dot{width:var(--dot-hub);height:var(--dot-hub);margin:0 0 0 2px;border-width:5px;background:var(--you)}
-.s-needs-you .card{background:var(--you-wash);padding:4px 8px 6px}
 .spur{display:flex;align-items:baseline;gap:var(--sp-2);font-size:var(--fs-sm);line-height:1.3;margin-top:var(--sp-1)}
 .spur i{flex:none;width:20px;border-top:2.5px dotted var(--spur);transform:translateY(-3px)}
 .spur b{flex:none;font-size:var(--fs-base)}
 .spur.stop b{color:var(--fail)}
 
-.trk{fill:none;stroke-width:var(--track-w);stroke-linejoin:round;stroke-linecap:round;stroke:var(--line)}
-.trk.unbuilt{stroke:var(--track-unbuilt);stroke-dasharray:var(--track-dash)}
-.trk.back{stroke-dasharray:var(--track-dash);opacity:.8}
-.trk.thin{stroke-width:calc(var(--track-w) * .6)}
-.casing{fill:none;stroke:var(--bg);stroke-width:calc(var(--track-w) + var(--track-casing));stroke-linejoin:round}
-.train-body{fill:var(--train)}
-.train-light{fill:var(--train-light)}
-.stall-flag{fill:var(--bg);stroke:var(--stall);stroke-width:3}
-.stall-text{fill:var(--stall);font:var(--fw-heavy) 12px var(--font)}
 
-.chainbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);margin:var(--sp-5) 0 0;padding:var(--sp-2) 0 var(--sp-2) var(--sp-4);border-left:var(--line-heavy) solid var(--line);font-size:var(--fs-md)}
-.chainbar b{font-weight:var(--fw-heavy)}
-.chainbar .btn{padding:2px var(--sp-3);font-size:var(--fs-sm)}
-.plan .stn,.plan .trk,.plan .casing,.plan .trains g{transition:opacity var(--motion-panel) var(--motion-ease)}
-.plan.chaining .stn.off{opacity:.2}
-.plan.chaining .stn.off:hover,.plan.chaining .stn.off:focus-visible{opacity:.85}
-.plan.chaining .trk.off,.plan.chaining .casing.off,.plan.chaining .trains g.off{opacity:.12}
-.plan.chaining .trk.on{stroke-width:calc(var(--track-w) * 1.35)}
-.plan.chaining .trk.on.unbuilt{stroke:var(--ink)}
-.plan.chaining .stn.up .card,.plan.chaining .stn.down .card{background:var(--bg)}
-.rootflag{align-self:flex-start;margin-top:2px;padding:1px var(--sp-2);border:var(--line-rule) solid var(--ink);border-radius:var(--radius-pill);font-size:var(--fs-xs);font-weight:var(--fw-heavy);background:var(--bg)}
-.rootflag.act{background:var(--ink);color:var(--bg)}
-.chainrole{font-size:var(--fs-xs);font-weight:var(--fw-label);color:var(--soft)}
-.legend{display:flex;flex-wrap:wrap;gap:var(--sp-3) var(--sp-5);align-items:center;margin:var(--sp-5) 0 0 var(--gutter);font-size:var(--fs-sm)}
-.legend span{display:inline-flex;align-items:center;gap:var(--sp-2)}
-.legend .dot{margin:0;width:16px;height:16px;border-width:3.5px}
-.legend .s-needs-you .dot{width:18px;height:18px;border-width:4px}
-.legend .swatch{width:28px;height:0;border-top:var(--track-w) solid var(--line-2)}
-.legend .swatch.unbuilt{border-top:4px dashed var(--track-unbuilt)}
 .empty{padding:var(--sp-7) 0;text-align:center;color:var(--soft)}
 
-.list{margin-top:var(--sp-5)}
-.list .lineid{margin:var(--sp-5) 0 var(--sp-2)}
-.list .stn{width:100%;margin:var(--sp-2) 0}
 
 .lines{display:flex;flex-direction:column;margin-top:var(--sp-5);border-top:var(--line-hair) solid var(--faint)}
 .lines .net{max-width:none;border-right:0;border-bottom:var(--line-hair) solid var(--faint);padding:var(--sp-4) var(--sp-2)}
@@ -307,7 +240,6 @@ dialog::backdrop{background:var(--overlay)}
 .grp .deps button{all:unset;cursor:pointer;font-size:var(--fs-sm);line-height:1.3;color:var(--rail-ink);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .grp .deps button:hover{color:var(--ink);text-decoration:underline}
 .grp .deps .more-deps{font-weight:var(--fw-label);color:var(--soft)}
-@keyframes ring{0%{box-shadow:0 0 0 0 rgba(255,210,63,.9)}70%{box-shadow:0 0 0 8px rgba(255,210,63,0)}100%{box-shadow:0 0 0 0 rgba(255,210,63,0)}}
 .it{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px var(--sp-2);align-items:start}
 .it .gl{margin-top:2px;justify-self:center}
 .it .links{grid-column:2 / 4}
@@ -328,20 +260,6 @@ dialog::backdrop{background:var(--overlay)}
 .minihold{all:unset;box-sizing:border-box;cursor:pointer;position:relative;overflow:hidden;padding:3px var(--sp-3);border-radius:var(--radius-pill);background:var(--ink);color:var(--bg);font-size:var(--fs-sm);font-weight:var(--fw-strong);user-select:none;-webkit-user-select:none;touch-action:none}
 .minihold i{position:absolute;inset:auto 0 0 0;height:3px;width:calc(var(--p,0) * 100%);background:var(--you)}
 .minihold.is-sealed{background:var(--ok)}
-.stn.flash .card{animation:flash 2.4s var(--motion-ease)}
-.stn.flash .dot{animation:flashdot .8s var(--motion-ease) 3}
-@keyframes flash{0%,60%{box-shadow:0 0 0 3px var(--ink);background:var(--you-wash)}}
-@keyframes flashdot{50%{box-shadow:0 0 0 9px var(--you)}}
-.s-running .dot{animation:ring 1.6s var(--motion-ease) infinite}
-.s-stalled .dot{background:var(--stall);border-color:var(--stall);width:26px;height:26px;margin:2px 0 0 4px;display:grid;place-items:center;box-shadow:0 0 0 4px var(--bg),0 0 0 6.5px var(--stall)}
-.s-stalled .dot::after{content:"!";color:var(--on-ink);font-weight:var(--fw-heavy);font-size:15px;line-height:1}
-.s-stalled .st{font-weight:var(--fw-heavy)}
-.s-queued .dot{display:grid;place-items:center;width:26px;height:26px;margin:2px 0 0 4px;border:2.5px solid var(--ink)}
-.s-queued .dot::after{content:attr(data-q);font-size:12px;font-weight:var(--fw-heavy);line-height:1;color:var(--ink)}
-.legend .s-stalled .dot,.legend .s-queued .dot{width:18px;height:18px;margin:0;box-shadow:none}
-.legend .s-stalled .dot::after{font-size:11px}
-.legend .s-queued .dot::after{content:"1";font-size:10px}
-.legend .s-held .dot::after{left:2px;right:2px;height:2.5px;margin-top:-1.25px}
 .nn.home{position:static;margin:var(--sp-5) 0 0;padding:var(--sp-4) 0;border-top:var(--line-rule) solid var(--ink);box-shadow:none}
 
 @media (max-width:820px){
@@ -363,101 +281,175 @@ dialog::backdrop{background:var(--overlay)}
   @keyframes sheetin{from{transform:translateY(40px);opacity:0}}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
-.ar-bar{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);font-size:var(--fs-md);color:var(--soft);margin:0 0 var(--sp-3)}
-.ar-bar b{color:var(--ink);font-weight:var(--fw-heavy)}
-.ar-legend{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);align-items:center;padding:var(--sp-3) 0;border-top:var(--line-hair) solid var(--faint);border-bottom:var(--line-hair) solid var(--faint);font-size:var(--fs-sm);color:var(--soft);margin-bottom:var(--sp-5)}
-.ar-legend .k{display:inline-flex;align-items:center;gap:var(--sp-2);color:var(--ink);font-weight:var(--fw-label)}
-.ar-legend .gap{flex-basis:var(--sp-4)}
-.ar-grid{position:relative;display:grid;gap:var(--sp-7) 64px;padding:var(--sp-3) 0 var(--sp-6)}
-.ar-grid>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}
-.ar-grid>svg.labels{z-index:4}
-.ar-zone{position:relative;z-index:2;min-width:0;align-self:start}
-.ar-zone header{border-top:var(--line-heavy) solid var(--ink);padding-top:var(--sp-2);margin-bottom:var(--sp-3);background:var(--bg)}
-.ar-zone h2{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-heavy)}
-.ar-zone header small{display:block;font-size:var(--fs-sm);color:var(--soft)}
-.ar-stops{display:grid;gap:var(--sp-5)}
-.ar-zone.wide .ar-stops{grid-template-columns:1fr 1fr;column-gap:64px;grid-auto-flow:row dense}
-.ar-stop{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:32px 1fr;align-items:start;min-width:0;position:relative}
-.ar-stop:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
-.ar-stop .body{background:var(--bg);padding:0 4px 2px 2px;min-width:0;justify-self:start}
-.ar-stop .nm{display:block;font-weight:var(--fw-label);color:var(--soft);line-height:1.25;overflow-wrap:anywhere}
-.ar-stop .kd{display:block;font-size:var(--fs-xs);color:var(--soft)}
-.ar-stop .sds{margin-top:4px}
-.ar-stop .dot{position:relative;width:var(--dot);height:var(--dot);margin:1px 0 0 4px;border-radius:50%;background:var(--bg);border:3px solid var(--faint);z-index:3}
-.ar-stop.new .dot{background:var(--line);border:var(--dot-ring) solid var(--ink);width:26px;height:26px;margin:-1px 0 0 2px}
-.ar-stop.changed .dot{border:6px solid var(--line);width:26px;height:26px;margin:-1px 0 0 2px}
-.ar-stop.new .nm,.ar-stop.changed .nm{color:var(--ink);font-weight:var(--fw-heavy)}
-.ar-stop.retired .dot{border:3px dashed var(--soft)}
-.ar-stop.retired .dot::after{content:"";position:absolute;left:50%;top:-6px;bottom:-6px;width:3px;margin-left:-1.5px;background:var(--fail);transform:rotate(45deg)}
-.ar-stop.retired .nm{text-decoration:line-through;text-decoration-thickness:2px}
-.ar-stop.is-you .dot{box-shadow:0 0 0 4px var(--you),0 0 0 6px var(--ink)}
-.ar-stop:hover .nm,.ar-stop:focus-visible .nm{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
-.ar-stop.retired:hover .nm{text-decoration:line-through underline}
-.ar-stop .tag{font-size:var(--fs-xs);font-weight:var(--fw-strong);color:var(--ink)}
-.ar-conns{display:none}
-.ar-wire{fill:none;stroke-linecap:round;transition:opacity .15s}
-.ar-wire.existing{stroke:var(--faint);stroke-width:2}
-.ar-wire.new{stroke:var(--line,var(--ink));stroke-width:6}
-.ar-wire.changed{stroke:var(--line,var(--ink));stroke-width:6;stroke-dasharray:1 10}
-.ar-wire.retired{stroke:var(--soft);stroke-width:2;stroke-dasharray:5 6}
-.ar-wire.you{stroke-dasharray:12 8}
-.ar-wlabel{font:var(--fw-strong) 11.5px var(--font);fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
-.ar-grid.focus .ar-wire:not(.hot),.ar-grid.focus .ar-wlabel:not(.hot){opacity:.12}
-.ar-grid.focus .ar-stop:not(.hot){opacity:.35}
-.ar-lg{display:inline-block;width:16px;height:16px;border-radius:50%;border:3px solid var(--faint);vertical-align:middle;position:relative}
-.ar-lg.new{background:var(--line-1);border:3.5px solid var(--ink)}
-.ar-lg.changed{border:5px solid var(--line-1)}
-.ar-lg.retired{border:2.5px dashed var(--soft)}
-.ar-lg.you{box-shadow:0 0 0 3px var(--you),0 0 0 5px var(--ink);margin:0 4px}
-.ar-lgwire{display:inline-block;width:30px;height:6px;border-radius:3px;background:var(--line-1);vertical-align:middle}
-.ar-lgwire.existing{height:2.5px;background:var(--faint)}
-.ar-pill{display:inline-flex;align-items:center;gap:4px;padding:1px 9px 0;border:var(--line-rule) solid var(--ink);border-radius:var(--radius-pill);font-size:var(--fs-xs);font-weight:var(--fw-strong);line-height:18px;white-space:nowrap}
-.ar-pill.new{background:var(--ink);color:var(--on-ink)}
-.ar-pill.retired{border-style:dashed;color:var(--soft);border-color:var(--soft)}
-.ar-pill.existing,.ar-pill.todo,.ar-pill.skipped{border-color:var(--faint);color:var(--soft)}
-.ar-pill.you{background:var(--you);color:var(--you-ink);border-color:var(--ink)}
-.ar-pill.built{border-color:var(--ok);color:var(--ok)}
-.ar-pill.running{border-color:var(--stall);color:var(--stall)}
-.ar-pill.failed,.ar-pill.blocked{border-color:var(--fail);color:var(--fail)}
-.ar-sd{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--line);color:var(--on-line);font-size:11px;font-weight:var(--fw-heavy);line-height:1;flex:none;position:relative}
-.ar-sd.you{box-shadow:0 0 0 3px var(--you),0 0 0 5px var(--ink)}
-.ar-sd.todo{background:var(--bg);color:var(--line);box-shadow:inset 0 0 0 2.5px var(--line)}
-.ar-sd.you.todo{box-shadow:inset 0 0 0 2.5px var(--line),0 0 0 3px var(--you),0 0 0 5px var(--ink)}
-.sds{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle}
-.ar-scrim{position:fixed;inset:0;background:var(--overlay);z-index:40}
-.ar-sheet{position:fixed;top:0;right:0;bottom:0;width:380px;max-width:100%;background:var(--bg);border-left:var(--line-heavy) solid var(--ink);z-index:50;overflow-y:auto;padding:var(--sp-5) var(--sp-5) var(--sp-7)}
-.ar-sheet .x{all:unset;cursor:pointer;position:absolute;top:var(--sp-4);right:var(--sp-4);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:var(--line-rule) solid var(--ink);font-weight:var(--fw-heavy)}
-.ar-sheet .x:focus-visible{outline:3px solid var(--line-1)}
-.ar-sheet small{display:block;color:var(--soft);font-size:var(--fs-sm);font-weight:var(--fw-label)}
-.ar-sheet h2{margin:var(--sp-1) 48px var(--sp-3) 0;font-size:var(--fs-xl);font-weight:var(--fw-heavy);line-height:var(--lh-tight);overflow-wrap:anywhere}
-.ar-sheet .pills{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-4)}
-.ar-sheet p{margin:0 0 var(--sp-3);max-width:60ch}
-.ar-sheet .delta{font-weight:var(--fw-label);border-left:4px solid var(--ink);padding-left:var(--sp-3)}
-.ar-sheet h3{font-size:var(--fs-md);font-weight:var(--fw-heavy);margin:var(--sp-5) 0 var(--sp-2);padding-top:var(--sp-3);border-top:var(--line-rule) solid var(--ink)}
-.ar-sheet ul{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-3)}
-.ar-sheet li{display:grid;grid-template-columns:24px 1fr;gap:var(--sp-2);font-size:var(--fs-md)}
-.ar-sheet li b{font-weight:var(--fw-strong)}
-.ar-sheet li .n{display:block;color:var(--soft);font-size:var(--fs-sm)}
-.ar-sheet .conn li{grid-template-columns:1fr}
-.ar-sheet .src{font-size:var(--fs-sm);color:var(--soft);overflow-wrap:anywhere}
 .ar-assumed{background:var(--you-wash);border:var(--line-rule) solid var(--you);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);font-weight:var(--fw-label)}
 .ar-foot{margin-top:var(--sp-7);padding-top:var(--sp-3);border-top:var(--line-hair) solid var(--faint);font-size:var(--fs-sm);color:var(--soft);max-width:110ch}
 .ar-foot p{margin:0 0 var(--sp-2)}
 .ar-empty{border:var(--line-rule) dashed var(--faint);padding:var(--sp-5);max-width:70ch}
 .ar-empty h2{margin:0 0 var(--sp-2);font-size:var(--fs-lg)}
 .ar-empty pre{white-space:pre-wrap;margin:var(--sp-3) 0 0;padding:var(--sp-3);background:var(--surface-alt);overflow-x:auto;font-size:var(--fs-sm)}
-@media (max-width:720px){
-  .ar-grid{grid-template-columns:1fr !important;gap:var(--sp-6)}
-  .ar-grid>svg{display:none}
-  .ar-zone{grid-column:auto !important;grid-row:auto !important}
-  .ar-zone.wide .ar-stops{grid-template-columns:1fr}
-  .ar-stops{gap:var(--sp-4);position:relative}
-  .ar-stops::before{content:"";position:absolute;left:14px;top:8px;bottom:8px;width:4px;background:var(--rail);border-radius:2px}
-  .ar-conns{display:grid;gap:3px;margin-top:5px;font-size:var(--fs-sm)}
-  .ar-conns span{display:block;color:var(--soft);padding-left:8px;border-left:3px solid var(--faint)}
-  .ar-conns span.b{color:var(--ink);font-weight:var(--fw-label);border-left:5px solid var(--line,var(--ink))}
-  .ar-conns span.retired{text-decoration:line-through}
-  .ar-sheet{top:auto;left:0;width:100%;max-height:82vh;border-left:0;border-top:var(--line-heavy) solid var(--ink);border-radius:14px 14px 0 0}
+
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(255,210,63,.9)}70%{box-shadow:0 0 0 8px rgba(255,210,63,0)}100%{box-shadow:0 0 0 0 rgba(255,210,63,0)}}
+.map{--page-x:var(--sp-6)}
+.mk-svg{width:28px;height:28px;display:block;flex:none}
+.spin{transform-origin:14px 14px;animation:spin 1.6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pframe{display:inline-block;width:30px;height:20px;border-radius:5px;flex:none;background:var(--surface)}
+.f-existing.pframe{border:1.5px solid var(--faint)}.f-changed.pframe{border:3px solid var(--ink)}.f-new.pframe{background:var(--ink);border:3px solid var(--ink)}
+.f-retired.pframe{border:2px dashed var(--soft)}
+.lm-sign{background:var(--sign-bg);color:var(--sign-ink);margin:calc(-1 * var(--sp-6)) calc(-1 * var(--page-x)) 0;padding:var(--sp-4) var(--page-x) var(--sp-3)}
+.lm-sign .top{display:flex;gap:var(--sp-3) var(--sp-5);align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.lm-sign small{display:block;font-size:var(--fs-sm);color:var(--sign-soft);font-weight:var(--fw-label)}
+.lm-sign h1{margin:2px 0 0;font-size:var(--fs-xl);font-weight:var(--fw-heavy);line-height:1.15;letter-spacing:-.01em}
+.lm-sign .now{margin:var(--sp-2) 0 0;max-width:90ch;font-size:var(--fs-md);color:var(--sign-ink);opacity:.9}
+.lm-sign .meta{font-size:var(--fs-sm);color:var(--sign-soft);text-align:right}
+.lm-sign .prog{display:flex;height:6px;margin-top:var(--sp-3);background:#3A4753;border-radius:3px;overflow:hidden}
+.lm-sign .prog i{display:block;height:100%}
+.lm-sign .row{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;margin-top:var(--sp-3)}
+.lm-search{width:280px;max-width:100%;border:0;border-radius:var(--radius-pill);padding:6px 12px;background:#fff;color:#14212D;font-size:var(--fs-md)}
+.lm-sign details summary{cursor:pointer;color:var(--sign-soft);font-size:var(--fs-sm)}
+.lm-sign details p{margin:var(--sp-1) 0 0;max-width:90ch;font-size:var(--fs-md)}
+.lm-strip{position:sticky;top:var(--net-h,64px);z-index:15;display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:0 calc(-1 * var(--page-x));padding:var(--sp-2) var(--page-x);background:var(--bg);border-bottom:var(--line-hair) solid var(--faint)}
+.lm-strip .seg button{padding:5px var(--sp-4)}
+.lm-chips{display:contents}
+.lm-chip{display:inline-flex;align-items:center;gap:5px;border:1.5px solid var(--faint);background:var(--surface);border-radius:999px;padding:3px 10px 3px 5px;font-size:var(--fs-md);cursor:pointer;min-height:34px}
+.lm-chip .mk-svg{width:22px;height:22px}
+.lm-chip b{font-variant-numeric:tabular-nums}
+.lm-chip[aria-pressed=true]{border-color:var(--ink);background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--ink)}
+.lm-chip.c-alert{border-color:var(--alert);color:var(--alert);font-weight:var(--fw-label)}
+.lm-chip.c-alert[aria-pressed=true]{background:var(--alert-wash)}
+.lm-sum{all:unset;cursor:pointer;display:inline-flex;gap:var(--sp-3);align-items:center;padding:2px var(--sp-2);border-radius:var(--radius-pill);font-size:var(--fs-md)}
+.lm-sum span{display:inline-flex;gap:3px;align-items:center}
+.lm-sum .mk-svg{width:18px;height:18px}
+.lm-sum .c-alert b{color:var(--alert)}
+.lm-sum:hover{background:var(--surface-alt)}
+.lm-needs{border:0;background:var(--alert);color:#fff;font-weight:var(--fw-strong);border-radius:999px;padding:6px 14px;cursor:pointer;min-height:34px;margin-left:auto}
+.lm-needs:disabled{background:var(--faint);color:var(--soft);cursor:default}
+.lm-fold{all:unset;cursor:pointer;font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft);padding:4px var(--sp-2)}
+.lm-fold:hover{color:var(--ink);text-decoration:underline}
+.lm-note{flex-basis:100%;font-size:var(--fs-sm);color:var(--soft)}
+.lm-note button{all:unset;cursor:pointer;color:var(--built);text-decoration:underline}
+.lm-view{min-height:40vh}
+.lm-tools{border-top:var(--line-hair) solid var(--faint);padding-top:var(--sp-4)}
+.lm-map{padding:var(--sp-5) 0 var(--sp-6);column-width:300px;column-gap:var(--sp-6)}
+.lm-line{break-inside:avoid;display:inline-block;width:100%;margin:0 0 var(--sp-6)}
+.lm-plate{border-top:6px solid var(--rail-ink);padding:var(--sp-2) 0 var(--sp-2)}
+.lm-plate h3{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-heavy);line-height:1.2}
+.lm-plate .lp{font-size:var(--fs-sm);color:var(--soft);margin-top:2px}
+.lm-plate .bad{color:var(--alert);font-weight:var(--fw-strong)}
+.lm-stations{list-style:none;margin:0;padding:0}
+.lm-stn{position:relative;padding:0 0 0 40px;min-height:44px}
+.lm-stn::before{content:"";position:absolute;left:16px;top:0;bottom:0;width:5px;background:var(--rail-ink)}
+.lm-stn.unlaid::before{background:repeating-linear-gradient(var(--planned) 0 6px,transparent 6px 11px);width:3px;left:17px}
+.lm-stn:first-child::before{top:14px}
+.lm-stn:last-child::before{bottom:auto;height:14px}
+.lm-stn:only-child::before{display:none}
+.lm-stn>button{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:4px 8px 10px;border-radius:6px}
+.lm-stn>button:hover{background:var(--surface-alt)}
+.lm-stn .mk{position:absolute;left:4.5px;top:2px;width:28px;height:28px;pointer-events:none}
+.lm-stn .nm{display:block;font-weight:var(--fw-strong);font-size:var(--fs-base);line-height:1.25;overflow-wrap:anywhere}
+.lm-stn .wd{display:block;font-size:var(--fs-sm);color:var(--soft);margin-top:1px}
+.lm-stn.s-built .wd{color:var(--built)}.lm-stn.s-deployed .wd{color:var(--deployed)}
+.lm-stn.c-skipped .nm{color:var(--soft);text-decoration:line-through}
+.lm-stn.c-skipped .mk{opacity:.45}
+.lm-stn.fold>button{border:1.5px dashed var(--faint)}
+.lm-stn.fold .nm{color:var(--built)}
+.lm-stn.s-alert .mk{left:2px;top:0;width:33px;height:33px}
+.lm-stn.s-alert .mk .mk-svg{width:33px;height:33px}
+.lm-stn.s-alert>button{background:var(--alert-wash);border-left:4px solid var(--alert);border-radius:0 6px 6px 0;padding:6px 10px 10px}
+.lm-stn.s-alert .nm{font-weight:var(--fw-heavy);font-size:var(--fs-lg)}
+.lm-stn.s-alert .wd{color:var(--alert);font-weight:var(--fw-strong)}
+.lm-stn .why{display:block;margin-top:3px;font-size:var(--fs-md);line-height:1.35;color:var(--alert-ink);overflow-wrap:anywhere}
+.dim{opacity:.22}
+.lm-stn.lit>button{box-shadow:inset 0 0 0 3px var(--flash)}
+.lm-stn.sel>button{box-shadow:inset 0 0 0 2px var(--ink)}
+.flash{animation:lmflash 1.8s ease-out}
+@keyframes lmflash{0%{box-shadow:0 0 0 0 rgba(242,183,5,.95),inset 0 0 0 3px var(--flash)}70%{box-shadow:0 0 0 14px rgba(242,183,5,0),inset 0 0 0 3px var(--flash)}100%{box-shadow:inset 0 0 0 2px var(--ink)}}
+.lm-key{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;font-size:var(--fs-sm);color:var(--soft);padding:var(--sp-2) var(--sp-3);margin:var(--sp-4) 0 var(--sp-3);background:var(--surface-alt);border-radius:6px}
+.lm-key span{display:inline-flex;align-items:center;gap:6px}
+.lm-key .mk-svg{width:18px;height:18px}
+.lm-key .pframe{width:24px;height:15px}
+.lm-arch{position:relative;padding-bottom:var(--sp-5)}
+.lm-zones{position:relative;display:grid;grid-template-columns:var(--cols,repeat(auto-fill,minmax(250px,1fr)));gap:var(--sp-5) var(--sp-4)}
+.lm-zone{border-top:4px solid var(--rail-ink);padding-top:var(--sp-2);min-width:0}
+.lm-zone h3{margin:0;font-size:var(--fs-md);font-weight:var(--fw-heavy)}
+.lm-zone>small{display:block;font-size:var(--fs-xs);color:var(--soft)}
+.zparts{display:grid;gap:var(--sp-3);grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:var(--sp-2)}
+.lm-part{all:unset;box-sizing:border-box;position:relative;z-index:1;display:block;width:100%;cursor:pointer;border-radius:8px;padding:8px 10px 9px 38px;min-height:44px;background:var(--surface)}
+.lm-part .pmk{position:absolute;left:7px;top:7px;width:25px;height:25px}
+.lm-part .pmk .mk-svg{width:25px;height:25px}
+.lm-part .pnm{display:block;font-weight:var(--fw-strong);font-size:var(--fs-md);line-height:1.2;overflow-wrap:anywhere}
+.lm-part.f-existing{border:1.5px solid var(--faint)}
+.lm-part.f-existing .pnm{color:var(--soft);font-weight:var(--fw-label)}
+.live-tag{display:inline-block;font-size:var(--fs-sm);font-weight:var(--fw-label);color:var(--soft);border:1.5px solid var(--faint);border-radius:var(--radius-pill);padding:0 var(--sp-2);margin-top:2px}
+.lm-part.f-changed{border:3px solid var(--ink)}
+.lm-part.f-new{border:3px solid var(--ink);background:var(--ink);color:var(--bg)}
+.lm-part.f-retired{border:2px dashed var(--soft)}
+.lm-part.f-retired .pnm{text-decoration:line-through;color:var(--soft)}
+.lm-part.st-alert{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--alert)}
+.lm-part.st-alert .pmk,.lm-part.st-alert .pmk .mk-svg{width:29px;height:29px}
+.lm-part.st-alert .pmk{left:5px;top:5px}
+.lm-part.lit{outline:4px solid var(--flash);outline-offset:2px}
+.lm-part.sel{outline:3px solid var(--ink);outline-offset:3px}
+.lm-part.nb{outline:2px solid var(--ink);outline-offset:2px}
+.pchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.pc{display:inline-flex;align-items:center;gap:3px;background:var(--surface);color:var(--ink);border:1px solid var(--faint);border-radius:999px;padding:1px 8px 1px 2px;font-size:var(--fs-xs);line-height:18px;max-width:100%}
+.pc .mk-svg{width:16px;height:16px}
+.pc.a{border-color:var(--alert);color:var(--alert-ink);font-weight:var(--fw-strong);background:var(--alert-wash)}
+.pc.more{padding:1px 8px;color:var(--soft)}
+.lm-wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:2}
+.lm-wires path{fill:none;stroke:var(--ink);stroke-width:2.5;opacity:.55}
+.lm-wires path.new,.lm-wires path.changed{opacity:.85;stroke-width:3}
+.lm-wires path.retired{stroke-dasharray:6 5}
+.lm-callout{position:fixed;z-index:35;max-width:320px;background:var(--surface);border:2px solid var(--alert);border-radius:6px;padding:8px 10px;font-size:var(--fs-sm);box-shadow:0 6px 20px rgba(20,33,45,.2);pointer-events:none}
+.lm-callout b{display:block;color:var(--alert)}
+.lm-callout p{margin:3px 0 var(--sp-2)}
+.lm-panel .lm-grab{display:none}
+.lm-pbar{display:flex;gap:var(--sp-2);align-items:center;justify-content:flex-end;padding:var(--sp-3) var(--sp-5) 0}
+.lm-back{all:unset;cursor:pointer;margin-right:auto;border:1.5px solid var(--faint);border-radius:999px;padding:4px 12px;font-size:var(--fs-sm);font-weight:var(--fw-label);max-width:75%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lm-back:hover{border-color:var(--ink)}
+.lm-pstate{display:flex;gap:var(--sp-3);align-items:center;padding:var(--sp-2) var(--sp-5) 0;font-weight:var(--fw-strong)}
+.lm-pstate .mk-svg{width:34px;height:34px}
+.lm-pstate small{display:block;font-weight:var(--fw-body);color:var(--soft);font-size:var(--fs-sm)}
+.lm-pstate .pframe{width:34px;height:24px}
+.lm-panel h2{margin:var(--sp-2) 0 0;padding:0 var(--sp-5);font-size:var(--fs-xl);font-weight:var(--fw-heavy);line-height:1.2;overflow-wrap:anywhere}
+.lm-pline{padding:2px var(--sp-5) var(--sp-3);font-size:var(--fs-sm);color:var(--soft);border-bottom:var(--line-hair) solid var(--faint)}
+.lm-alert{margin:var(--sp-3) var(--sp-5);padding:var(--sp-3);background:var(--alert-wash);border-left:5px solid var(--alert);border-radius:0 6px 6px 0}
+.lm-alert p{margin:0 0 var(--sp-2);color:var(--alert-ink);overflow-wrap:anywhere;font-size:var(--fs-md)}
+.lm-alert p:last-child{margin-bottom:0}
+.lm-nudge{margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px dashed var(--alert)}
+.lm-nudge code{font-size:var(--fs-xs);overflow-wrap:anywhere;color:var(--alert-ink)}
+.lm-deps{list-style:none;margin:0;padding:0;border-left:3px solid var(--faint)}
+.lm-deps button{all:unset;box-sizing:border-box;display:flex;gap:8px;align-items:flex-start;width:100%;cursor:pointer;padding:6px 8px;border-radius:4px}
+.lm-deps button:hover{background:var(--surface-alt)}
+.lm-deps .mk-svg{width:22px;height:22px}
+.lm-deps .pframe{width:22px;height:16px;margin-top:3px}
+.lm-deps span{font-size:var(--fs-md);line-height:1.3;overflow-wrap:anywhere}
+.lm-deps small{display:block;color:var(--soft);font-size:var(--fs-xs)}
+.lm-empty{margin:0;font-size:var(--fs-sm);color:var(--soft)}
+.checks label .mk-svg{width:16px;height:16px}
+.checks label .pframe{width:20px;height:13px}
+@media (min-width:821px){.lbl-short{display:none}}
+@media (max-width:820px){
+  .map{--page-x:var(--sp-3)}
+  .lm-sign{margin-top:calc(-1 * var(--sp-4))}
+  .lm-sign .meta{text-align:left;width:100%}
+  .lm-search{width:100%}
+  .lm-strip{gap:5px 4px}
+  .lm-strip .seg button{padding:4px 11px;font-size:var(--fs-sm)}
+  .lm-chip{gap:3px;padding:2px 7px 2px 3px;font-size:var(--fs-sm);min-height:32px}
+  .lm-chip .mk-svg{width:18px;height:18px}
+  .lm-chip .lbl-long{display:none}
+  .lm-needs{padding:5px 12px;font-size:var(--fs-sm);min-height:32px;margin-left:0}
+  .lm-map{columns:1;column-width:auto}
+  .lm-zones{grid-template-columns:minmax(0,1fr) !important}
+  .lm-zone{grid-column:auto !important;grid-row:auto !important}
+  .zparts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lm-part{padding:7px 8px 8px 34px}
+  .poster.lm-panel{max-height:72vh;border-radius:14px 14px 0 0;border-top:6px solid var(--rail-ink);box-shadow:0 -10px 30px rgba(20,33,45,.25)}
+  .poster.lm-panel.small{max-height:34vh}
+  .lm-panel .lm-grab{all:unset;display:block;width:100%;padding:6px 0 4px;cursor:pointer}
+  .lm-panel .lm-grab i{display:block;width:44px;height:5px;border-radius:3px;background:var(--faint);margin:0 auto}
+  body.panel-open .map{padding-bottom:75vh}
 }
 </style>
 </head>
@@ -498,7 +490,9 @@ const LAID = new Set(["built", "deployed", "running", "stalled", "needs-you", "f
 const ACTION_LABEL = {start: "Start worker", queue: "Start worker", resume: "Nudge live worker", restart: "Restart worker",
   cancel: "Take out of queue", approve: "Hold to approve", "queue-deploy": "Hold to queue deploy"};
 const SEALED = new Set(["approve", "queue-deploy"]);
-const KINDS = [["", "Build work"], ["deploy", "Deploy (sealed approval)"], ["decide", "Decision for you"], ["message", "Message (never queued)"]];
+const DEPLOY_KIND = new Set(["deploy", "promote", "release", "rollout"]);
+const KINDS = [["", "Build work"], ["deploy", "Deploy (sealed approval)"], ["promote", "Promote (sealed approval)"], ["release", "Release (sealed approval)"],
+  ["rollout", "Rollout (sealed approval)"], ["decide", "Decision for you"], ["message", "Message (never queued)"]];
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -506,9 +500,11 @@ const store = {
   sget(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
   sset(k, v) { try { sessionStorage.setItem(k, v); } catch {} },
 };
-const ui = {token: "", localToken: "", ws: null, view: null, route: {name: "home"}, mode: ["list", "arch"].includes(store.get(MODE_KEY)) ? store.get(MODE_KEY) : "map",
-  editing: false, drafts: {}, lastStates: {}, viewKey: "", wsKey: "", stripKey: "", showArchived: false, error: "",
-  expanded: {}, focus: null, jump: -1};
+const STRIP_KEY = "build-app-strip";
+const ui = {token: "", localToken: "", ws: null, view: null, route: {name: "home"}, mode: store.get(MODE_KEY) === "arch" ? "arch" : "process",
+  editing: false, drafts: {}, viewKey: "", wsKey: "", stripKey: "", showArchived: false, error: "",
+  expanded: {}, filters: new Set(), query: "", needsAt: -1, opened: new Set(), trail: [], fly: null, restoreY: null,
+  stripOpen: store.get(STRIP_KEY) !== "folded"};
 
 const $ = id => document.getElementById(id);
 function fill(node, kids) {
@@ -584,10 +580,18 @@ function projectClass(build) { return lineClass([...build].reduce((h, c) => (h *
 function go(hash) { if (location.hash !== hash) location.hash = hash; else route(); }
 function parseRoute() {
   const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
-  if (parts[0] === "p" && parts[1]) return {name: "project", build: parts[1], task: parts[2] === "t" ? parts[3] : null, adding: parts[2] === "new"};
-  return {name: "home"};
+  if (parts[0] !== "p" || !parts[1]) return {name: "home"};
+  const found = {name: "project", build: parts[1], view: null, sel: null, task: null, adding: parts[2] === "new"};
+  let rest = parts.slice(2);
+  if (VIEWS.includes(rest[0])) { found.view = rest[0]; rest = rest.slice(1); }
+  if (rest[0] === "t" && rest[1]) found.sel = {type: "step", id: rest[1]};
+  else if (["step", "part"].includes(rest[0]) && rest[1]) found.sel = {type: rest[0], id: rest.slice(1).join("/")};
+  if (found.sel?.type === "step") found.task = found.sel.id;
+  return found;
 }
-function projectHref(build, task) { return `#/p/${encodeURIComponent(build)}${task ? `/t/${encodeURIComponent(task)}` : ""}`; }
+function projectHref(build, task) {
+  return viewHref(build, ui.mode, task ? {type: "step", id: task} : null);
+}
 
 function tasksById() { return Object.fromEntries((ui.view?.state.tasks || []).map(t => [t.id, t])); }
 const RESUMABLE = new Set(["stalled", "needs-you", "failed", "blocked"]);
@@ -640,7 +644,7 @@ function look(task) {
   if (task.status === "running") return stallOf(task.id) ? "stalled" : "running";
   if (task.hold && !finished(task)) return "held";
   if (task.status === "not-started") return ui.view?.queued?.[task.id] ? "queued" : "planned";
-  if (task.status === "done") return task.kind === "deploy" ? "deployed" : "built";
+  if (task.status === "done") return DEPLOY_KIND.has(task.kind) ? "deployed" : "built";
   return task.status;
 }
 function finished(task) { return ["done", "skipped"].includes(task.status); }
@@ -691,55 +695,6 @@ function reducedDeps(byId, task) {
   return deps.filter(d => !deps.some(other => other !== d && reachable(byId, other, d)));
 }
 
-function columnsFor(width) {
-  const stn = cssNum("--stn-w"), gap = cssNum("--col-gap"), gutter = cssNum("--gutter");
-  return Math.max(1, Math.min(cssNum("--max-cols"), Math.floor((width - gutter + gap) / (stn + gap))));
-}
-function planRows(state, cols) {
-  const byId = Object.fromEntries(state.tasks.map(t => [t.id, t]));
-  const column = {};
-  const rows = [];
-  const center = (cols - 1) / 2;
-  for (const phase of phaseList(state)) {
-    const inPhase = state.tasks.filter(t => t.phase === phase.id);
-    if (!inPhase.length) continue;
-    const level = {};
-    const levelOf = (t, stack = new Set()) => {
-      if (level[t.id] !== undefined) return level[t.id];
-      if (stack.has(t.id)) return 0;
-      stack.add(t.id);
-      const local = (t.after || []).map(ref => byId[ref]).filter(d => d && d.phase === phase.id && d.id !== t.id);
-      level[t.id] = local.length ? 1 + Math.max(...local.map(d => levelOf(d, stack))) : 0;
-      return level[t.id];
-    };
-    inPhase.forEach(t => levelOf(t));
-    const depth = Math.max(...Object.values(level));
-    let first = true;
-    for (let lv = 0; lv <= depth; lv++) {
-      const want = t => {
-        const placed = (t.after || []).map(ref => column[ref]).filter(c => c !== undefined);
-        return placed.length ? placed.reduce((a, b) => a + b, 0) / placed.length : center;
-      };
-      const group = inPhase.filter(t => level[t.id] === lv).sort((a, b) => want(a) - want(b));
-      for (let i = 0; i < group.length; i += cols) {
-        const chunk = group.slice(i, i + cols);
-        const free = new Set(Array.from({length: cols}, (_, c) => c));
-        const slots = chunk.length === cols ? chunk.map((t, k) => [t, k]) : chunk.map(t => {
-          const target = want(t);
-          const pick = [...free].sort((a, b) => Math.abs(a - target) - Math.abs(b - target) || a - b)[0];
-          free.delete(pick);
-          return [t, pick];
-        });
-        slots.sort((a, b) => a[1] - b[1]);
-        slots.forEach(([t, c]) => { column[t.id] = c; });
-        rows.push({phase, phaseStart: first, tasks: slots.map(([t, c]) => ({task: t, col: c}))});
-        first = false;
-      }
-    }
-  }
-  return rows;
-}
-
 const LANE_SHOWN = 3;
 const STUCK_LABEL = {approve: "Approve", resume: "Nudge", restart: "Restart"};
 const PRESS_TEXT = {
@@ -757,26 +712,11 @@ function span(mins) {
 function since(iso) { return iso ? span(Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))) : ""; }
 function tickDurations() { for (const node of document.querySelectorAll("[data-since]")) node.textContent = since(node.dataset.since); }
 function focusStation(item) {
-  ui.focus = item.task;
   const href = projectHref(item.build, item.task);
-  if (location.hash === href) { applyFocus(); return; }
+  if (location.hash === href) { flyTo({type: "step", id: item.task}); return; }
+  ui.fly = {type: "step", id: item.task};
+  ui.trail = [];
   go(href);
-}
-function applyFocus() {
-  if (!ui.focus || ui.route.name !== "project" || !ui.view) return;
-  const id = ui.focus;
-  const node = document.querySelector(`.stn[data-id="${CSS.escape(id)}"]`);
-  if (!node) return;
-  const nn = $("nn");
-  const pinned = nn && getComputedStyle(nn).position === "sticky";
-  const covered = document.querySelector(".network").offsetHeight + (pinned ? nn.offsetHeight : 0);
-  const sheet = $("panel");
-  const room = (sheet.hidden || getComputedStyle(sheet).position !== "fixed" ? window.innerHeight : sheet.getBoundingClientRect().top) - covered;
-  const top = node.getBoundingClientRect().top + window.scrollY - covered - Math.max(16, (room - node.offsetHeight) / 3);
-  window.scrollTo(0, Math.max(0, top));
-  node.classList.add("flash");
-  clearTimeout(ui.focusTimer);
-  ui.focusTimer = setTimeout(() => { if (ui.focus === id) ui.focus = null; }, 2600);
 }
 function press(action, item) {
   dialog({
@@ -862,294 +802,232 @@ function slotText(ws) {
   const sl = ws.slots || {running: 0, stalled: 0, slots: ws.limits.total};
   return `${sl.running} running${sl.stalled ? `, ${sl.stalled} stalled` : ""}, ${sl.slots} slots`;
 }
-function jumpTargets() {
-  return (ui.view?.state.tasks || []).filter(t => ["running", "stalled"].includes(look(t))).sort((a, b) => (look(a) === "running" ? 0 : 1) - (look(b) === "running" ? 0 : 1));
-}
-function jumpToRunning() {
-  const targets = jumpTargets();
-  if (!targets.length) return;
-  ui.jump = (ui.jump + 1) % targets.length;
-  focusStation({build: ui.view.state.build, task: targets[ui.jump].id});
-}
 function setNetHeight() { document.documentElement.style.setProperty("--net-h", `${document.querySelector(".network").offsetHeight}px`); }
 
-function stationNode(task, phase) {
-  const state = look(task);
-  const stall = stallOf(task.id);
-  const queued = ui.view.queued?.[task.id];
-  const blocked = ui.view.actions.blocked?.[task.id];
-  const worker = task.launch?.name;
-  const exp = explainOf(task.id);
-  const waits = exp && ["planned", "queued", "held"].includes(state);
-  const summary = stall ? `Stalled: ${stall.reason}` : waits ? exp.line : firstSentence(task.note) || firstSentence(task.description);
-  const chain = ui.chain;
-  const role = chainRole(chain, task.id);
-  const root = chain?.roots.get(task.id);
-  const meta = queued ? `number ${queued} in the queue`
-    : state === "planned" && blocked && !exp ? "waits on an earlier line"
-    : worker && ["running", "stalled", "failed", "blocked"].includes(state) ? worker
-    : clock(task.updated_at);
-  const tip = [task.title, LABEL[state], stall ? stall.reason : "", exp ? exp.why : "", task.note || task.description || ""].filter(Boolean).join("\n");
-  const node = el("button", {type: "button", class: `stn s-${state} ${phase.cls}${ui.route.task === task.id ? " is-open" : ""}${role ? ` ${role}` : ""}`,
-      "data-id": task.id, title: tip, "aria-label": `${task.title}, ${LABEL[state]}`, onclick: () => go(projectHref(ui.view.state.build, task.id))},
-    el("span", {class: "dot", "aria-hidden": "true", "data-q": queued || null}),
-    el("span", {class: "card"},
-      root ? el("span", {class: `rootflag${root.moving ? "" : " act"}`}, root.moving ? "Root, moving" : "Root, needs action") : null,
-      role === "up" && !root ? el("span", {class: "chainrole"}, "Upstream") : role === "down" ? el("span", {class: "chainrole"}, "Waits on it") : null,
-      el("h3", {}, task.title),
-      summary ? el("span", {class: "sum"}, summary) : null,
-      el("span", {class: "st"}, LABEL[state], meta ? el("em", {}, meta) : null),
-      task.fail ? spur(task) : null));
-  if (ui.lastStates[task.id] && ui.lastStates[task.id] !== state) node.classList.add("changed");
-  return node;
-}
 function spur(task) {
   const back = task.fail.next !== FAIL_END;
   const target = back ? (task.fail.next === task.id ? "this station" : tasksById()[task.fail.next]?.title || task.fail.next) : "";
   return el("span", {class: `spur ${back ? "back" : "stop"}`}, el("i", {"aria-hidden": "true"}), el("b", {"aria-hidden": "true"}, back ? "↺" : "■"),
     el("span", {}, task.fail.label, el("span", {class: "soft"}, back ? `, back to ${target}` : ", stops and reports")));
 }
-function lineHeader(phase, tasks) {
-  const built = tasks.filter(finished).length;
-  return el("div", {class: `lineid ${phase.cls}`}, el("span", {class: "disc"}, phase.n), el("h2", {}, phase.title),
-    el("span", {class: "bar", "aria-hidden": "true"}), el("small", {}, `${built} of ${tasks.length} built`));
+
+const VIEWS = ["process", "arch"];
+const STATE_LABEL = {planned: "Planned", built: "Built", deployed: "Deployed", alert: "Failed or stalled"};
+const SHORT_LABEL = {planned: "Planned", built: "Built", deployed: "Deployed", alert: "Stuck"};
+const STATE_ORDER = ["alert", "planned", "built", "deployed"];
+const CUE_WORD = {failed: "Failed", "needs-you": "Needs you", stalled: "Stalled", held: "Held", blocked: "Blocked"};
+const NEXT_STEP = {
+  failed: "Read the result, then pick the next fix or rerun.",
+  "needs-you": "Make the call. Nothing downstream moves until you do.",
+  stalled: "Nudge or restart the worker, or attach a new one.",
+  held: "Release it once the resource is free, or move it on.",
+  blocked: "Clear the blocker named here, then restart the step.",
+};
+const CHANGE = {existing: "Existing part, not changed", changed: "Existing part, changed in this build", new: "New in this build", retired: "Retired in this build"};
+const FOLD_MIN = 3;
+const CHIPS_SHOWN = 2;
+const MARKS = {
+  built: '<svg viewBox="0 0 28 28" class="mk-svg" aria-hidden="true"><circle cx="14" cy="14" r="10.5" fill="var(--built)" stroke="var(--bg)" stroke-width="1.5"/><path d="M9 14.5l3.2 3.2L19 11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  deployed: '<svg viewBox="0 0 28 28" class="mk-svg" aria-hidden="true"><rect x="3.5" y="3.5" width="21" height="21" rx="3" fill="var(--deployed)" stroke="var(--bg)" stroke-width="1.5"/><path d="M14 19V9.5M9.5 13.5L14 9l4.5 4.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  alert: '<svg viewBox="0 0 28 28" class="mk-svg" aria-hidden="true"><path d="M14 2.5L26.5 25h-25z" fill="var(--alert)" stroke="var(--bg)" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 10v7" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><circle cx="14" cy="21" r="1.7" fill="#fff"/></svg>',
+  planned: '<svg viewBox="0 0 28 28" class="mk-svg" aria-hidden="true"><circle cx="14" cy="14" r="9" fill="var(--bg)" stroke="var(--planned)" stroke-width="3"/></svg>',
+  running: '<svg viewBox="0 0 28 28" class="mk-svg" aria-hidden="true"><circle cx="14" cy="14" r="9" fill="var(--bg)" stroke="var(--planned)" stroke-width="3"/><circle class="spin" cx="14" cy="14" r="9" fill="none" stroke="var(--ink)" stroke-width="3" stroke-dasharray="14 43" stroke-linecap="round"/><circle cx="14" cy="14" r="3.2" fill="var(--ink)"/></svg>',
+};
+function marker(stateName, cue) {
+  const node = el("span", {class: "mk-wrap"});
+  node.innerHTML = stateName === "planned" && cue === "running" ? MARKS.running : MARKS[stateName] || MARKS.planned;
+  return node.firstChild;
+}
+function liveTag(part) {
+  return el("span", {class: "live-tag"}, part.release ? `Live since ${part.release}` : "Live");
+}
+function frame(change) { return el("span", {class: `pframe f-${change || "existing"}`, "aria-hidden": "true"}); }
+function lineData() { return ui.view.line; }
+function stepOf(id) { return lineData().steps[id]; }
+function laid(id) { return ["built", "deployed"].includes(stepOf(id)?.state); }
+function partOf(id) { return ui.view.architecture?.components.find(c => c.id === id) || null; }
+function shortStamp(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function stepWord(task) {
+  const s = stepOf(task.id), byId = tasksById(), when = shortStamp(task.status_at || task.updated_at);
+  const open = (task.after || []).filter(ref => byId[ref] && !laid(ref));
+  const waits = open.length ? `, waits on ${stepOf(open[0]).chip}${open.length > 1 ? " and others" : ""}` : "";
+  if (s.state === "alert") return `${CUE_WORD[s.cue]}, ${when}`;
+  if (s.state === "deployed") return `Deployed ${when}${task.destination ? ` to ${task.destination.split("(")[0].trim()}` : ""}`;
+  if (s.cue === "skipped") return `Skipped as not needed, ${when}`;
+  if (s.state === "built") return `Built ${when}`;
+  if (s.cue === "running") return `Planned, in progress with ${task.launch?.name || "a worker"}`;
+  if (s.queued) return `Planned, number ${s.queued} in the queue`;
+  if (s.cue === "blocked") return `Planned, blocked${waits}`;
+  return `Planned${waits}`;
 }
 
-function renderMap(host) {
-  const state = ui.view.state;
+function selected(type) { const sel = ui.route.sel; return sel && sel.type === type ? sel.id : null; }
+function viewHref(build, view, sel) {
+  return `#/p/${encodeURIComponent(build)}/${view}${sel ? `/${sel.type}/${encodeURIComponent(sel.id)}` : ""}`;
+}
+function select(sel, {push = true, toView = null, fly = true} = {}) {
+  const cur = ui.route.sel;
+  if (!cur) ui.trail = [];
+  else if (push && !(cur.type === sel.type && cur.id === sel.id)) ui.trail.push({sel: cur, view: ui.mode, y: window.scrollY});
+  const view = toView && (toView !== "arch" || ui.view.architecture) ? toView : ui.mode;
+  ui.fly = fly ? sel : null;
+  go(viewHref(ui.view.state.build, view, sel));
+}
+function goBack() {
+  const prev = ui.trail.pop();
+  if (!prev) return;
+  ui.fly = null;
+  ui.restoreY = prev.y;
+  go(viewHref(ui.view.state.build, prev.view, prev.sel));
+}
+function setView(view) {
+  if (!ui.view) return;
+  ui.fly = ui.route.sel;
+  go(viewHref(ui.view.state.build, view, ui.route.sel));
+}
+
+function stepMatches(task) {
+  if (!ui.query) return true;
+  const hay = [task.title, task.note, task.description, (task.result || {}).line, task.launch?.name,
+    ...(task.links || []).map(l => `${l.label} ${l.url}`)].join(" ").toLowerCase();
+  return ui.query.split(/\s+/).every(q => hay.includes(q));
+}
+function stepShown(task) { return (!ui.filters.size || ui.filters.has(stepOf(task.id).state)) && stepMatches(task); }
+function partShown(part) {
+  const info = lineData().parts[part.id] || {state: null, steps: []};
+  const byId = tasksById();
+  const steps = info.steps.map(id => byId[id]);
+  const okFilter = !ui.filters.size || (info.state && ui.filters.has(info.state)) || steps.some(t => ui.filters.has(stepOf(t.id).state));
+  const text = `${part.name} ${part.kind || ""} ${part.what || ""}`.toLowerCase();
+  const okQuery = !ui.query || ui.query.split(/\s+/).every(q => text.includes(q)) || steps.some(stepMatches);
+  return okFilter && okQuery;
+}
+function folding() { return !ui.filters.size && !ui.query; }
+function runsOf(ids) {
+  const out = [];
+  for (const id of ids) {
+    const last = out[out.length - 1];
+    if (laid(id) && last && last.laid) last.ids.push(id); else out.push({laid: laid(id), ids: [id]});
+  }
+  return out;
+}
+function foldKey(phase, run) { return `${ui.view.state.build}:${phase.id}:${run.ids[0]}`; }
+
+function lineSign(s, line) {
+  const total = s.tasks.length || 1;
+  const c = line.counts;
+  const pct = k => `${(100 * c[k] / total).toFixed(2)}%`;
+  const search = el("input", {class: "lm-search", id: "lmsearch", type: "search", value: ui.query, placeholder: "Find a step, part, PR or worker",
+    "aria-label": "Find a step, part, PR or worker"});
+  search.addEventListener("input", () => { ui.query = search.value.trim().toLowerCase(); ui.needsAt = -1; renderProject(); });
+  search.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    const byId = tasksById();
+    const hit = line.order.find(id => stepMatches(byId[id]));
+    if (hit) select({type: "step", id: hit}, {toView: "process"});
+  });
+  return el("section", {class: "lm-sign"},
+    el("div", {class: "top"},
+      el("div", {}, el("small", {}, s.archived ? "Archived project" : "Project"), el("h1", {}, s.title),
+        s.now ? el("p", {class: "now"}, el("b", {}, "Now: "), s.now) : null),
+      el("div", {class: "meta"}, `Updated ${stamp(s.updated_at)}`, el("br"), `${c.built + c.deployed} of ${s.tasks.length} stations built or deployed`)),
+    el("div", {class: "prog", "aria-hidden": "true"},
+      el("i", {style: `width:${pct("deployed")};background:var(--deployed)`}), el("i", {style: `width:${pct("built")};background:var(--built-soft)`}),
+      el("i", {style: `width:${pct("alert")};background:var(--alert)`})),
+    el("div", {class: "row"}, search,
+      el("details", {class: "goal"}, el("summary", {}, "Goal"), el("p", {}, s.goal || "No goal written yet. Edit the project to add one."))));
+}
+
+function lineStrip(line) {
+  const open = ui.stripOpen;
+  const n = line.alerts.length;
+  const chip = k => el("button", {type: "button", class: `lm-chip c-${k}`, "aria-pressed": String(ui.filters.has(k)), title: `Show only ${STATE_LABEL[k]}`,
+    onclick: () => { ui.filters.has(k) ? ui.filters.delete(k) : ui.filters.add(k); renderProject(); }},
+    marker(k), el("span", {class: "lbl-long"}, STATE_LABEL[k]), el("span", {class: "lbl-short"}, SHORT_LABEL[k]), el("b", {}, line.counts[k]));
+  const summary = el("button", {type: "button", class: "lm-sum", onclick: () => toggleStrip(true), title: "Show the counts that filter the map"},
+    STATE_ORDER.map(k => el("span", {class: `c-${k}`}, marker(k), el("b", {}, line.counts[k]))));
+  const needs = el("button", {type: "button", class: "lm-needs", disabled: !n, onclick: nextNeedsMe},
+    !n ? "Nothing needs you" : ui.needsAt < 0 ? `What needs me (${n})` : `Next that needs me (${ui.needsAt + 1} of ${n})`);
+  const notes = [];
+  if (ui.filters.size) notes.push(`Showing ${[...ui.filters].map(k => STATE_LABEL[k]).join(" and ")}`);
+  if (ui.query) notes.push(`${notes.length ? "matching" : "Showing steps matching"} “${ui.query}”`);
+  return el("div", {class: `lm-strip${open ? "" : " folded"}`, id: "lmstrip", role: "region", "aria-label": "States and view"},
+    el("span", {class: "seg", role: "group", "aria-label": "View"},
+      el("button", {type: "button", "aria-pressed": String(ui.mode === "process"), onclick: () => setView("process")}, "Process"),
+      el("button", {type: "button", "aria-pressed": String(ui.mode === "arch"), onclick: () => setView("arch")}, "Architecture")),
+    open ? el("span", {class: "lm-chips"}, STATE_ORDER.map(chip)) : summary,
+    needs,
+    el("button", {type: "button", class: "lm-fold", "aria-expanded": String(open), onclick: () => toggleStrip(!open),
+      title: open ? "Fold the counts into one line" : "Show the counts that filter the map"}, open ? "Fold" : "Counts"),
+    notes.length ? el("div", {class: "lm-note", "aria-live": "polite"}, `${notes.join(", ")}. `,
+      el("button", {type: "button", onclick: () => { ui.filters.clear(); ui.query = ""; renderProject(); }}, "Show everything")) : null);
+}
+function toggleStrip(open) { ui.stripOpen = open; store.set(STRIP_KEY, open ? "open" : "folded"); renderProject(); }
+function nextNeedsMe() {
+  const list = lineData().alerts;
+  if (!list.length) return;
+  ui.needsAt = (ui.needsAt + 1) % list.length;
+  select({type: "step", id: list[ui.needsAt]}, {push: false});
+}
+
+function stationItem(task) {
+  const s = stepOf(task.id);
+  const sel = ui.route.sel;
+  const lit = sel?.type === "part" && (lineData().parts[sel.id]?.steps || []).includes(task.id);
+  return el("li", {class: `lm-stn s-${s.state} c-${s.cue} ${laid(task.id) ? "laid" : "unlaid"}${stepShown(task) ? "" : " dim"}${selected("step") === task.id ? " sel" : ""}${lit ? " lit" : ""}`,
+      "data-id": task.id},
+    el("span", {class: "mk"}, marker(s.state, s.cue)),
+    el("button", {type: "button", "aria-label": `${task.title}, ${STATE_LABEL[s.state]}`, title: task.title, onclick: () => select({type: "step", id: task.id}, {fly: false})},
+      el("span", {class: "nm"}, task.title), el("span", {class: "wd"}, stepWord(task)),
+      s.state === "alert" ? el("span", {class: "why"}, s.reason) : null));
+}
+function foldItem(phase, run) {
+  const byId = tasksById();
+  const first = stepOf(run.ids[0]), last = stepOf(run.ids[run.ids.length - 1]);
+  const deployed = run.ids.filter(id => stepOf(id).state === "deployed").length;
+  const node = el("li", {class: "lm-stn laid fold"}, el("span", {class: "mk"}, marker("built")),
+    el("button", {type: "button", "aria-expanded": "false", title: run.ids.map(id => byId[id].title).join("\n"),
+      onclick: () => { ui.opened.add(foldKey(phase, run)); renderProject(); }},
+      el("span", {class: "nm"}, `${run.ids.length} built stations${deployed ? `, ${deployed} deployed` : ""}`),
+      el("span", {class: "wd"}, `${first.chip} to ${last.chip}. Tap to show them`)));
+  return node;
+}
+function renderProcess(host) {
+  const state = ui.view.state, line = lineData(), byId = tasksById();
   if (!state.tasks.length) {
     host.append(el("div", {class: "empty"}, el("p", {}, "No stations yet. Add the first one on the way to the goal."),
       el("button", {class: "btn pri", type: "button", onclick: () => go(`#/p/${encodeURIComponent(state.build)}/new`)}, "Add station")));
     return;
   }
-  ui.chain = chainOf(ui.route.task);
-  if (ui.chain) host.append(chainBar(ui.chain));
-  const plan = el("div", {class: `plan${ui.chain ? " chaining" : ""}`});
-  host.append(plan);
-  const cols = columnsFor(plan.clientWidth || host.clientWidth);
-  plan.style.setProperty("--cols", cols);
-  const rows = planRows(state, cols);
-  const nodes = {};
-  let gridRow = 1;
-  rows.forEach((row, index) => {
-    if (row.phaseStart) {
-      const header = lineHeader(row.phase, state.tasks.filter(t => t.phase === row.phase.id));
-      header.style.gridRow = gridRow++;
-      plan.append(header);
-    }
-    for (const {task, col} of row.tasks) {
-      const node = stationNode(task, row.phase);
-      node.style.gridRow = gridRow;
-      node.style.gridColumn = col + 1;
-      plan.append(node);
-      nodes[task.id] = {node, row: index, col, phase: row.phase};
-    }
-    gridRow++;
-  });
-  const wires = svg("svg", {class: "wires", "aria-hidden": "true"});
-  const trains = svg("svg", {class: "trains", "aria-hidden": "true"});
-  plan.prepend(wires);
-  plan.append(trains);
-  drawTracks(plan, wires, trains, rows, nodes);
-  host.append(legend());
-  ui.lastStates = Object.fromEntries(state.tasks.map(t => [t.id, look(t)]));
-}
-
-function chainBar(chain) {
-  const byId = tasksById();
-  const exp = explainOf(chain.id);
-  const root = exp?.root;
-  return el("div", {class: `chainbar ${phaseOf(byId[chain.id]).cls}`},
-    el("span", {}, el("b", {}, byId[chain.id].title), `: ${chain.up.size} upstream, ${chain.down.size} waiting on it.`,
-      root ? ` Root: ${root.title}, ${root.moving ? "moving" : "needs action"}.` : ""),
-    el("button", {type: "button", class: "btn", onclick: closePanel}, "Show whole map"));
-}
-function onChain(chain, from, to) {
-  if (!chain) return true;
-  const upside = id => id === chain.id || chain.up.has(id);
-  const downside = id => id === chain.id || chain.down.has(id);
-  return (upside(from) && upside(to)) || (downside(from) && downside(to));
-}
-function chamfer(points) {
-  const c = cssNum("--chamfer");
-  const pts = points.filter((p, i) => i === 0 || p[0] !== points[i - 1][0] || p[1] !== points[i - 1][1]);
-  let d = `M${pts[0][0]} ${pts[0][1]}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], [cx, cy] = pts[i + 1];
-    const inLen = Math.hypot(bx - ax, by - ay), outLen = Math.hypot(cx - bx, cy - by);
-    const r = Math.min(c, inLen / 2, outLen / 2);
-    d += ` L${bx - (bx - ax) / inLen * r} ${by - (by - ay) / inLen * r} L${bx + (cx - bx) / outLen * r} ${by + (cy - by) / outLen * r}`;
-  }
-  const last = pts[pts.length - 1];
-  return `${d} L${last[0]} ${last[1]}`;
-}
-
-function drawTracks(plan, wires, trains, rows, nodes) {
-  const state = ui.view.state;
-  const byId = tasksById();
-  const base = plan.getBoundingClientRect();
-  const trunk = cssNum("--trunk"), colGap = cssNum("--col-gap"), stnW = cssNum("--stn-w"), rowGap = cssNum("--row-gap");
-  const box = {};
-  for (const [id, n] of Object.entries(nodes)) {
-    const r = n.node.getBoundingClientRect(), d = n.node.querySelector(".dot").getBoundingClientRect();
-    box[id] = {...n, top: r.top - base.top, bottom: r.bottom - base.top, left: r.left - base.left,
-      x: d.left - base.left + d.width / 2, y: d.top - base.top + d.height / 2, dotTop: d.top - base.top};
-  }
-  const all = Object.values(box);
-  const rowTop = rows.map(row => Math.min(...row.tasks.map(t => box[t.task.id].top)));
-  const rowBottom = rows.map(row => Math.max(...row.tasks.map(t => box[t.task.id].bottom)));
-  const anchor = all.reduce((a, b) => (b.col < a.col ? b : a));
-  const colLeft = c => anchor.left + (c - anchor.col) * (stnW + colGap);
-  const occupied = (c, from, to) => all.some(b => b.col === c && b.row > from && b.row < to);
-  const lineIndex = Object.fromEntries(phaseList(state).map((p, i) => [p.id, i]));
-  const casings = [], tracks = [], incoming = {};
-  const edge = (fromId, toId) => {
-    const a = box[fromId], b = box[toId];
-    const target = byId[toId];
-    const offset = ((lineIndex[target.phase] || 0) % 4 - 1.5) * 3;
-    let pts;
-    if (b.row > a.row && a.col === b.col && !occupied(a.col, a.row, b.row)) {
-      pts = [[a.x, a.y], [b.x, b.y]];
-    } else if (b.row === a.row + 1) {
-      const y = rowTop[b.row] - trunk + offset;
-      pts = [[a.x, a.y], [a.x, y], [b.x, y], [b.x, b.y]];
-    } else {
-      const channel = colLeft(b.col) - colGap / 2 + offset;
-      const out = rowBottom[a.row] + trunk + offset;
-      const into = rowTop[b.row] - trunk + offset;
-      pts = [[a.x, a.y], [a.x, out], [channel, out], [channel, into], [b.x, into], [b.x, b.y]];
-    }
-    const back = b.row <= a.row;
-    const lit = ui.chain ? (onChain(ui.chain, fromId, toId) ? " on" : " off") : "";
-    const cls = `trk ${b.phase.cls}${LAID.has(look(target)) ? "" : " unbuilt"}${back ? " back" : ""}${b.row - a.row > 1 || back ? " thin" : ""}${lit}`;
-    const d = chamfer(pts);
-    casings.push(svg("path", {d, class: `casing${lit}`}));
-    const path = svg("path", {d, class: cls, id: `trk-${toId}-${fromId}`});
-    tracks.push(path);
-    (incoming[toId] = incoming[toId] || []).push(path);
-  };
-  for (const t of state.tasks) for (const dep of reducedDeps(byId, t)) if (box[dep] && box[t.id]) edge(dep, t.id);
-  for (const t of state.tasks) {
-    if (!["running", "stalled"].includes(look(t)) || incoming[t.id] || !box[t.id]) continue;
-    const b = box[t.id];
-    const d = `M${b.x} ${b.dotTop - rowGap * .7} L${b.x} ${b.y}`;
-    casings.push(svg("path", {d, class: "casing"}));
-    const path = svg("path", {d, class: `trk ${b.phase.cls}${ui.chain ? (chainRole(ui.chain, t.id) === "off" ? " off" : " on") : ""}`, id: `trk-${t.id}-stub`});
-    tracks.push(path);
-    incoming[t.id] = [path];
-  }
-  wires.replaceChildren(...casings, ...tracks);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const kids = [];
-  let k = 0;
-  for (const t of state.tasks) {
-    const s = look(t), paths = incoming[t.id];
-    if (!paths) continue;
-    const dim = ui.chain && chainRole(ui.chain, t.id) === "off" ? "off" : "";
-    if (s === "running") for (const path of paths) {
-      const g = svg("g", {class: dim});
-      g.append(svg("rect", {x: -9, y: -5, width: 18, height: 10, rx: 5, class: "train-body"}), svg("rect", {x: -6, y: -2, width: 12, height: 4, rx: 2, class: "train-light"}));
-      if (reduced) {
-        const pt = path.getPointAtLength(path.getTotalLength() * .7);
-        g.setAttribute("transform", `translate(${pt.x} ${pt.y})`);
-      } else {
-        const motion = svg("animateMotion", {dur: `${cssNum("--train-s") + (k++ % 3) * .6}s`, repeatCount: "indefinite", rotate: "auto"});
-        const mpath = svg("mpath");
-        mpath.setAttribute("href", `#${path.id}`);
-        motion.append(mpath);
-        g.append(motion);
-      }
-      kids.push(g);
-    }
-    if (s === "stalled") {
-      const path = paths[paths.length - 1];
-      const pt = path.getPointAtLength(path.getTotalLength() * .6);
-      const g = svg("g", {transform: `translate(${pt.x} ${pt.y})`, class: dim});
-      const text = svg("text", {x: 0, y: 4.5, "text-anchor": "middle", class: "stall-text"});
-      text.textContent = "!";
-      g.append(svg("rect", {x: -6, y: -11, width: 12, height: 22, rx: 6, class: "stall-flag"}), text);
-      kids.push(g);
-    }
-  }
-  trains.replaceChildren(...kids);
-}
-
-function legend() {
-  const dots = ["built", "deployed", "running", "queued", "planned", "held", "stalled", "blocked", "failed", "needs-you"];
-  return el("div", {class: "legend"},
-    dots.map(s => el("span", {class: `s-${s}`}, el("span", {class: "dot", "aria-hidden": "true"}), LABEL[s])),
-    el("span", {}, el("span", {class: "swatch", "aria-hidden": "true"}), "Track laid"),
-    el("span", {}, el("span", {class: "swatch unbuilt", "aria-hidden": "true"}), "Dashed: not built yet"),
-    el("span", {}, "↺ goes back"), el("span", {}, "■ stops and reports"),
-    el("span", {}, "Select a station to trace what it waits on"));
-}
-
-function renderList(host) {
-  const state = ui.view.state;
-  const list = el("div", {class: "list"});
+  const sel = selected("step");
+  const map = el("div", {class: "lm-map"});
   for (const phase of phaseList(state)) {
-    const tasks = state.tasks.filter(t => t.phase === phase.id);
-    if (tasks.length) list.append(lineHeader(phase, tasks), ...tasks.map(t => stationNode(t, phase)));
+    const ids = line.order.filter(id => byId[id].phase === phase.id);
+    if (!ids.length) continue;
+    const bad = ids.filter(id => stepOf(id).state === "alert").length;
+    const list = el("ol", {class: "lm-stations"});
+    for (const run of runsOf(ids)) {
+      const fold = run.laid && run.ids.length >= FOLD_MIN && folding() && !ui.opened.has(foldKey(phase, run)) && !run.ids.includes(sel);
+      if (fold) list.append(foldItem(phase, run)); else list.append(...run.ids.map(id => stationItem(byId[id])));
+    }
+    map.append(el("section", {class: "lm-line", "aria-label": phase.title},
+      el("div", {class: "lm-plate"}, el("h3", {}, phase.title),
+        el("div", {class: "lp"}, `${ids.filter(laid).length} of ${ids.length} built`, bad ? [", ", el("span", {class: "bad"}, `${bad} stuck`)] : null)),
+      list));
   }
-  if (!state.tasks.length) list.append(el("p", {class: "soft"}, "No stations yet."));
-  host.append(list);
+  host.append(map);
 }
 
-const PART_WORD = {new: "New", changed: "Changed", retired: "Retired", existing: "Existing"};
-const BUILD_WORD = {built: "Built", skipped: "Skipped", you: "Needs you", running: "In progress", todo: "Not started", failed: "Failed", blocked: "Blocked"};
-const phoneQuery = window.matchMedia("(max-width: 720px)");
-
-function archDisc(station) {
-  const state = station.state;
-  return el("span", {class: `ar-sd ${lineClass(station.line - 1)} ${state === "you" ? "you" : ""} ${["built", "skipped"].includes(state) ? "" : "todo"}`,
-    title: `Line ${station.line}: ${station.title} (${BUILD_WORD[state]})`}, station.line);
-}
-function archLinks(arch, id) {
-  return arch.connections.filter(c => c.from === id || c.to === id);
-}
-function archPartName(arch, id) { return arch.components.find(c => c.id === id).name; }
-function archOutgoing(arch, part) {
-  return arch.connections.filter(c => c.from === part.id).map(c =>
-    el("span", {class: `${c.status === "existing" ? "" : "b"} ${c.status} ${c.line ? lineClass(c.line - 1) : ""}`}, `${c.label}: ${archPartName(arch, c.to)}`));
-}
-function archStop(arch, part) {
-  const lead = part.lines.length ? lineClass(part.lines[0] - 1) : "";
-  const tag = part.status !== "existing"
-    ? el("span", {class: "tag"}, `, ${PART_WORD[part.status].toLowerCase()}${part.release ? ` in ${part.release}` : ""}`)
-    : el("span", {class: "tag live-tag"}, part.release ? `, live since ${part.release}` : ", live (existing)");
-  return el("button", {type: "button", class: `ar-stop ${part.status} ${lead} ${part.build === "you" ? "is-you" : ""}`, "data-id": part.id,
-    "aria-label": `${part.name}, ${PART_WORD[part.status]}${part.build ? `, ${BUILD_WORD[part.build]}` : ""}`,
-    onclick: () => openArchSheet(part.id)},
-    el("span", {class: "dot"}),
-    el("span", {class: "body"},
-      el("span", {class: "nm"}, part.name),
-      el("span", {class: "kd"}, part.kind, tag),
-      part.station_list.length ? el("span", {class: "sds"}, part.station_list.map(archDisc)) : null,
-      el("span", {class: "ar-conns"}, archOutgoing(arch, part))));
-}
-function archLegend() {
-  return el("div", {class: "ar-legend"},
-    el("span", {class: "k"}, el("span", {class: "ar-lg new"}), "New"),
-    el("span", {class: "k"}, el("span", {class: "ar-lg changed"}), "Changed"),
-    el("span", {class: "k"}, el("span", {class: "ar-lg retired"}), "Retired"),
-    el("span", {class: "k"}, el("span", {class: "ar-lg"}), "Live (existing): already running, not changed by this build"),
-    el("span", {class: "gap"}),
-    el("span", {class: "k"}, el("span", {class: "ar-lg you"}), "Needs you"),
-    el("span", {class: "k"}, el("span", {class: "ar-lgwire"}), "Track this build adds"),
-    el("span", {class: "k"}, el("span", {class: "ar-lgwire existing"}), "Track already there"),
-    el("span", {}, "Numbered discs are the stations that build a part, in their line colour."));
-}
-function archTally(counts) {
-  return el("div", {class: "ar-bar"},
-    el("span", {}, el("b", {}, counts.new), " new"), el("span", {}, el("b", {}, counts.changed), " changed"),
-    el("span", {}, el("b", {}, counts.retired), " retired"), el("span", {}, el("b", {}, counts.existing), " existing"),
-    el("span", {}, el("b", {}, counts.connections), " new or changed connections"));
-}
 function archEmpty(build) {
   return el("div", {class: "ar-empty"}, el("h2", {}, "No architecture drawn for this project yet"),
-    el("p", {}, "Describe the system as zones, components and connections, and this tab draws it with the stations that build each part."),
+    el("p", {}, "Describe the system as zones, components and connections, and this view draws it with the steps that change each part."),
     el("p", {}, "Add one from a terminal, or ask an agent to fill it in:"),
-    el("pre", {}, `python3 build_control/state.py arch-set ${build} --file architecture.json\nbuild_state.py arch-zone | arch-part | arch-link ${build} ...`),
+    el("pre", {}, `python3 build_control/state.py arch-set ${build} --file architecture.json\nbuild_state.py arch-zone | arch-part | arch-link ${build} ...\nbuild_state.py edit ${build} <step> --parts <part>,<part>`),
     el("p", {class: "soft"}, "The build-control skill lists every arch command and the JSON shape."));
 }
 function archGridTemplate(zones) {
@@ -1158,130 +1036,120 @@ function archGridTemplate(zones) {
   const last = Math.max(...zones.map(z => z.column));
   return Array.from({length: last}, (_, i) => `minmax(0,${widths[i + 1] || 1}fr)`).join(" ");
 }
+function archKey() {
+  return el("div", {class: "lm-key", "aria-label": "Key"},
+    ["existing", "changed", "new", "retired"].map(k => el("span", {}, frame(k), k[0].toUpperCase() + k.slice(1))),
+    STATE_ORDER.map(k => el("span", {}, marker(k), STATE_LABEL[k])),
+    el("span", {}, el("span", {class: "live-tag"}, "Live"), "Live (existing): already running, not changed by this build. Tap a part for its connections."));
+}
+function partChips(part) {
+  const byId = tasksById();
+  const steps = (lineData().parts[part.id]?.steps || []).map(id => byId[id]);
+  const chips = steps.slice(0, CHIPS_SHOWN).map(t => {
+    const s = stepOf(t.id);
+    return el("span", {class: `pc${s.state === "alert" ? " a" : ""}`, "data-step": t.id, title: `${t.title}: ${STATE_LABEL[s.state]}`}, marker(s.state, s.cue), s.chip);
+  });
+  const rest = steps.slice(CHIPS_SHOWN);
+  if (rest.length) chips.push(el("span", {class: "pc more", title: rest.map(t => stepOf(t.id).chip).join(", ")}, `+${rest.length} more`));
+  return chips;
+}
 function renderArchitecture(host) {
   const arch = ui.view.architecture;
-  if (!arch) { host.append(el("div", {}, archEmpty(ui.view.state.build))); return; }
-  const grid = el("div", {class: "ar-grid"});
-  grid.style.gridTemplateColumns = archGridTemplate(arch.zones);
-  const wires = svg("svg", {"aria-hidden": "true"});
-  const labels = svg("svg", {"aria-hidden": "true", class: "labels"});
-  grid.append(wires, labels);
+  if (!arch) { host.append(archEmpty(ui.view.state.build)); return; }
+  const line = lineData();
+  const sel = ui.route.sel;
+  const lit = new Set(sel?.type === "step" ? stepOf(sel.id)?.parts || [] : []);
+  const near = new Set(sel?.type === "part" ? arch.connections.filter(c => c.from === sel.id || c.to === sel.id).map(c => c.from === sel.id ? c.to : c.from) : []);
+  const grid = el("div", {class: "lm-zones"});
+  grid.style.setProperty("--cols", archGridTemplate(arch.zones));
   for (const z of arch.zones) {
-    const zone = el("div", {class: `ar-zone${z.width > 1 ? " wide" : ""}`, "data-zone": z.id},
-      el("header", {}, el("h2", {}, z.name), z.sub ? el("small", {}, z.sub) : null),
-      el("div", {class: "ar-stops"}, arch.components.filter(c => c.zone === z.id).map(c => archStop(arch, c))));
+    const parts = arch.components.filter(c => c.zone === z.id).map(part => {
+      const info = line.parts[part.id] || {state: null, steps: []};
+      const button = el("button", {type: "button", "data-part": part.id,
+        class: `lm-part f-${part.status}${info.state ? ` st-${info.state}` : ""}${partShown(part) ? "" : " dim"}${selected("part") === part.id ? " sel" : ""}${lit.has(part.id) ? " lit" : ""}${near.has(part.id) ? " nb" : ""}`,
+        "aria-label": `${part.name}, ${CHANGE[part.status]}${info.state ? `, ${STATE_LABEL[info.state]}` : ""}`},
+        info.state ? el("span", {class: "pmk"}, marker(info.state)) : null,
+        el("span", {class: "pnm"}, part.name),
+        info.steps.length ? el("span", {class: "pchips"}, partChips(part)) : null,
+        !info.state && part.status === "existing" ? liveTag(part) : null);
+      button.addEventListener("click", e => {
+        const chip = e.target.closest(".pc[data-step]");
+        if (chip) select({type: "step", id: chip.dataset.step}, {fly: false});
+        else select({type: "part", id: part.id}, {fly: false});
+      });
+      button.addEventListener("mouseenter", () => showCallout(button, part));
+      button.addEventListener("mouseleave", hideCallout);
+      return button;
+    });
+    const zone = el("section", {class: "lm-zone", "aria-label": z.name}, el("h3", {}, z.name), z.sub ? el("small", {}, z.sub) : null,
+      el("div", {class: "zparts"}, parts));
     zone.style.gridColumn = z.column;
     zone.style.gridRow = `${z.row} / span ${z.span}`;
+    zone.style.setProperty("--w", z.width);
     grid.append(zone);
   }
-  host.append(archTally(arch.counts), archLegend(), grid, el("div", {class: "ar-foot"},
-    el("p", {}, "Station states come from the build chart, so discs and Needs you follow the stations."),
+  const wrap = el("div", {class: "lm-arch"}, svg("svg", {class: "lm-wires", "aria-hidden": "true"}), grid);
+  host.append(archKey(), wrap, arch.baseline || arch.sources.length ? el("div", {class: "ar-foot"},
     arch.baseline ? el("p", {}, `Baseline: ${arch.baseline}.`) : null,
-    arch.sources.length ? el("p", {}, `Sources: ${arch.sources.join("; ")}.`) : null));
-  drawArchitecture(arch, grid, wires, labels);
-  wireArchFocus(grid);
-  syncArchSheet(arch);
+    arch.sources.length ? el("p", {}, `Sources: ${arch.sources.join("; ")}.`) : null) : null);
+  requestAnimationFrame(() => drawWires(wrap));
 }
-function drawArchitecture(arch, grid, wires, labels) {
+function drawWires(wrap) {
+  const layer = wrap.querySelector(".lm-wires");
+  const sel = ui.route.sel;
+  if (!layer || !sel || sel.type !== "part") return;
+  const arch = ui.view.architecture;
+  const box = wrap.getBoundingClientRect();
+  const from = wrap.querySelector(`.lm-part[data-part="${CSS.escape(sel.id)}"]`);
+  if (!from) return;
+  const mid = node => { const r = node.getBoundingClientRect(); return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2]; };
+  const [x1, y1] = mid(from);
+  for (const c of arch.connections.filter(c => c.from === sel.id || c.to === sel.id)) {
+    const other = wrap.querySelector(`.lm-part[data-part="${CSS.escape(c.from === sel.id ? c.to : c.from)}"]`);
+    if (!other) continue;
+    const [x2, y2] = mid(other), dx = (x2 - x1) / 2;
+    layer.append(svg("path", {d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`, class: c.status || "existing"}));
+  }
+}
+function showCallout(node, part) {
   if (phoneQuery.matches) return;
-  const box = grid.getBoundingClientRect();
-  const rel = (node) => { const r = node.getBoundingClientRect(); return {left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height}; };
-  const at = id => {
-    const stop = grid.querySelector(`.ar-stop[data-id="${id}"]`);
-    const body = rel(stop.querySelector(".nm"));
-    const dot = rel(stop.querySelector(".dot"));
-    return {dot, box: {left: dot.left, top: dot.top, width: body.left + body.width - dot.left + 8, height: dot.height}};
-  };
-  const blocked = [...grid.querySelectorAll(".ar-stop .body, .ar-zone header")].map(rel);
-  const order = {existing: 0, retired: 1, changed: 2, new: 3};
-  for (const c of [...arch.connections].sort((a, b) => order[a.status] - order[b.status])) {
-    const path = svg("path", {d: archEdgePath(at(c.from), at(c.to)),
-      class: `ar-wire ${c.status} ${c.line ? lineClass(c.line - 1) : ""} ${c.needs_you ? "you" : ""}`, "data-from": c.from, "data-to": c.to});
-    wires.append(path);
-    if (c.status !== "existing") archPlaceLabel(labels, path, c, blocked);
+  const byId = tasksById();
+  const bad = (lineData().parts[part.id]?.steps || []).filter(id => stepOf(id).state === "alert");
+  hideCallout();
+  if (!bad.length) return;
+  const tip = el("div", {class: "lm-callout", id: "lmcallout", role: "tooltip"},
+    bad.map(id => [el("b", {}, `${CUE_WORD[stepOf(id).cue]}: ${stepOf(id).chip}`), el("p", {}, stepOf(id).reason)]));
+  document.body.append(tip);
+  const r = node.getBoundingClientRect();
+  const left = Math.min(window.innerWidth - tip.offsetWidth - 8, r.left);
+  const top = r.bottom + 8 + tip.offsetHeight > window.innerHeight ? r.top - tip.offsetHeight - 8 : r.bottom + 8;
+  tip.style.left = `${Math.max(8, left)}px`;
+  tip.style.top = `${top}px`;
+}
+function hideCallout() { $("lmcallout")?.remove(); }
+
+function targetNode(sel) {
+  if (!sel || !ui.view) return null;
+  if (ui.mode === "process") {
+    const id = sel.type === "step" ? sel.id : (lineData().parts[sel.id]?.steps || [])[0];
+    return id ? document.querySelector(`.lm-stn[data-id="${CSS.escape(id)}"]`) : null;
   }
+  const pid = sel.type === "part" ? sel.id : (stepOf(sel.id)?.parts || [])[0];
+  return pid ? document.querySelector(`.lm-part[data-part="${CSS.escape(pid)}"]`) : null;
 }
-function archEdgePath(A, B) {
-  const ay = A.dot.top + A.dot.height / 2, by = B.dot.top + B.dot.height / 2;
-  const acx = A.dot.left + A.dot.width / 2, bcx = B.dot.left + B.dot.width / 2;
-  if (Math.abs(bcx - acx) > 60) {
-    const right = bcx > acx;
-    let sx = right ? A.box.left + A.box.width : A.dot.left;
-    let tx = right ? B.dot.left : B.box.left + B.box.width;
-    if (right && sx > tx - 20) sx = A.dot.left + A.dot.width;
-    if (!right && tx > sx - 20) tx = B.dot.left + B.dot.width;
-    const k = Math.max(30, Math.abs(tx - sx) / 2);
-    const s = right ? 1 : -1;
-    return `M${sx},${ay} C${sx + s * k},${ay} ${tx - s * k},${by} ${tx},${by}`;
-  }
-  const gx = Math.min(A.dot.left, B.dot.left) - 16 - Math.min(40, Math.abs(by - ay) / 8);
-  return `M${A.dot.left},${ay} C${gx},${ay} ${gx},${by} ${B.dot.left},${by}`;
-}
-function archPlaceLabel(layer, path, c, blocked) {
-  const len = path.getTotalLength();
-  const t = svg("text", {"text-anchor": "middle", class: "ar-wlabel", "data-from": c.from, "data-to": c.to});
-  t.textContent = c.label;
-  layer.append(t);
-  const hits = b => blocked.some(o => b.x < o.left + o.width && b.x + b.width > o.left && b.y < o.top + o.height && b.y + b.height > o.top);
-  for (const f of [0.5, 0.35, 0.65, 0.22, 0.78]) {
-    const p = path.getPointAtLength(len * f);
-    t.setAttribute("x", p.x);
-    t.setAttribute("y", p.y + 4);
-    const b = t.getBBox();
-    if (!hits(b)) { blocked.push({left: b.x - 2, top: b.y - 1, width: b.width + 4, height: b.height + 2}); return; }
-  }
-  t.remove();
-}
-function wireArchFocus(grid) {
-  const focus = id => {
-    grid.classList.toggle("focus", Boolean(id));
-    grid.querySelectorAll(".hot").forEach(n => n.classList.remove("hot"));
-    if (!id) return;
-    const near = new Set([id]);
-    grid.querySelectorAll(`svg [data-from="${id}"],svg [data-to="${id}"]`).forEach(n => { n.classList.add("hot"); near.add(n.dataset.from); near.add(n.dataset.to); });
-    near.forEach(n => grid.querySelector(`.ar-stop[data-id="${n}"]`).classList.add("hot"));
-  };
-  grid.querySelectorAll(".ar-stop").forEach(s => {
-    s.addEventListener("mouseenter", () => !phoneQuery.matches && focus(s.dataset.id));
-    s.addEventListener("mouseleave", () => focus(null));
-    s.addEventListener("focus", () => !phoneQuery.matches && focus(s.dataset.id));
-    s.addEventListener("blur", () => focus(null));
-  });
-}
-function archPill(word, label) { return el("span", {class: `ar-pill ${word}`}, label); }
-function closeArchSheet() {
-  const was = ui.archOpen;
-  ui.archOpen = null;
-  document.querySelectorAll(".ar-sheet,.ar-scrim").forEach(n => n.remove());
-  if (was) document.querySelector(`.ar-stop[data-id="${was}"]`)?.focus();
-}
-function openArchSheet(id) { ui.archOpen = id; syncArchSheet(ui.view.architecture, true); }
-function syncArchSheet(arch, focusClose) {
-  document.querySelectorAll(".ar-sheet,.ar-scrim").forEach(n => n.remove());
-  const part = ui.archOpen && arch.components.find(c => c.id === ui.archOpen);
-  if (!part) { ui.archOpen = null; return; }
-  const zone = arch.zones.find(z => z.id === part.zone);
-  const links = archLinks(arch, part.id).map(c => {
-    const out = c.from === part.id;
-    const other = archPartName(arch, out ? c.to : c.from);
-    return el("li", {}, el("span", {}, el("b", {}, out ? `${c.label} ${other}` : `${other} ${c.label}`), " ", c.status !== "existing" ? archPill(c.status, PART_WORD[c.status]) : null));
-  });
-  const sheet = el("aside", {class: "ar-sheet", role: "dialog", "aria-modal": "true", "aria-label": part.name},
-    el("button", {type: "button", class: "x", "aria-label": "Close", onclick: closeArchSheet}, "✕"),
-    el("small", {}, `${part.kind} in ${zone.name}`), el("h2", {}, part.name),
-    el("div", {class: "pills"}, archPill(part.status, PART_WORD[part.status]),
-      part.build ? archPill(part.build, BUILD_WORD[part.build]) : null,
-      part.release ? archPill("existing", `Live since ${part.release}`) : null),
-    part.what ? el("p", {}, part.what) : null,
-    part.delta ? el("p", {class: "delta"}, part.delta) : null,
-    part.assumed ? el("p", {class: "ar-assumed"}, part.assumed) : null,
-    part.station_list.length ? [el("h3", {}, "Stations that build it"),
-      el("ul", {}, part.station_list.map(s => el("li", {}, archDisc(s), el("span", {}, el("b", {}, s.title),
-        el("span", {class: "n"}, `${BUILD_WORD[s.state]}.${s.note ? ` ${firstSentence(s.note, 150)}` : ""}`)))))] : null,
-    el("h3", {}, "Connections"), el("ul", {class: "conn"}, links),
-    el("h3", {}, "Source"), el("p", {class: "src"}, part.src || "Build chart"));
-  document.body.append(el("div", {class: "ar-scrim", onclick: closeArchSheet}), sheet);
-  if (focusClose) sheet.querySelector(".x").focus();
+function flyTo(sel) {
+  const node = targetNode(sel);
+  if (!node) return;
+  const strip = $("lmstrip");
+  const covered = document.querySelector(".network").offsetHeight + (strip ? strip.offsetHeight : 0);
+  const sheet = $("panel");
+  const room = (sheet.hidden || getComputedStyle(sheet).position !== "fixed" ? window.innerHeight : sheet.getBoundingClientRect().top) - covered;
+  const top = node.getBoundingClientRect().top + window.scrollY - covered - Math.max(16, (room - node.offsetHeight) / 3);
+  window.scrollTo({top: Math.max(0, top), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  const ring = node.matches(".lm-stn") ? node.querySelector("button") : node;
+  ring.classList.remove("flash");
+  void ring.offsetWidth;
+  ring.classList.add("flash");
 }
 
 function projectLine(p, current) {
@@ -1335,37 +1203,107 @@ function renderProject() {
   const page = $("page");
   if (!v) { put(page, ui.error ? el("div", {class: "banner"}, ui.error) : el("p", {class: "soft"}, "Loading the map…")); return; }
   const s = v.state;
-  const built = s.tasks.filter(finished).length;
-  const body = el("div", {});
+  const searching = document.activeElement?.id === "lmsearch";
+  const caret = searching ? document.activeElement.selectionStart : null;
   const scroll = window.scrollY;
-  const jumps = jumpTargets().length;
+  hideCallout();
+  const body = el("div", {class: "lm-view"});
   put(page,
-    v.lanes ? strip(v.lanes, false) : null,
-    el("section", {class: "terminus"},
-      el("div", {}, el("small", {}, s.archived ? `${s.title}, archived` : s.title), el("h1", {}, s.goal || "No goal written yet. Edit the project to add one.")),
-      el("div", {class: "meter"}, el("b", {}, built, el("span", {}, `/${s.tasks.length}`)), "stations built")),
-    s.now ? el("p", {class: "status-now"}, el("b", {}, `Now, ${clock(s.updated_at)}. `), s.now) : null,
+    lineSign(s, v.line),
     ui.error ? el("div", {class: "banner"}, ui.error) : null,
-    el("div", {class: "toolbar"},
-      el("span", {class: "seg", role: "group", "aria-label": "View"},
-        el("button", {type: "button", "aria-pressed": String(ui.mode === "map"), onclick: () => setMode("map")}, "Map"),
-        el("button", {type: "button", "aria-pressed": String(ui.mode === "list"), onclick: () => setMode("list")}, "List"),
-        el("button", {type: "button", "aria-pressed": String(ui.mode === "arch"), onclick: () => setMode("arch")}, "Architecture")),
+    lineStrip(v.line),
+    body,
+    el("div", {class: "toolbar lm-tools"},
       el("button", {class: "btn pri", type: "button", disabled: s.archived, onclick: () => go(`#/p/${encodeURIComponent(s.build)}/new`)}, "Add station"),
-      el("button", {class: "btn", type: "button", disabled: !jumps, onclick: jumpToRunning, title: "Scroll to the next running or stalled station"},
-        el("span", {class: "gl run", "aria-hidden": "true"}), jumps ? `Jump to running (${jumps})` : "Nothing running"),
       v.actions.build.includes("start") ? el("button", {class: "btn", type: "button", onclick: () => ask("start", null)}, "Start every ready station") : null,
       el("span", {class: "spacer"}),
       el("button", {class: "btn quiet", type: "button", onclick: openEditProject}, "Edit project"),
       el("button", {class: "btn quiet", type: "button", onclick: toggleArchive}, s.archived ? "Restore project" : "Archive"),
-      el("button", {class: "btn danger", type: "button", onclick: deleteProject}, "Delete project")),
-    body);
-  document.querySelectorAll(".ar-sheet,.ar-scrim").forEach(n => n.remove());
-  if (ui.mode === "map") renderMap(body); else if (ui.mode === "arch") renderArchitecture(body); else renderList(body);
-  window.scrollTo(0, scroll);
-  applyFocus();
+      el("button", {class: "btn danger", type: "button", onclick: deleteProject}, "Delete project")));
+  if (ui.mode === "arch") renderArchitecture(body); else renderProcess(body);
+  if (searching) { const box = $("lmsearch"); box.focus(); box.setSelectionRange(caret, caret); }
+  if (ui.restoreY !== null) { window.scrollTo(0, ui.restoreY); ui.restoreY = null; }
+  else window.scrollTo(0, scroll);
+  if (ui.fly) { const sel = ui.fly; ui.fly = null; requestAnimationFrame(() => flyTo(sel)); }
 }
-function setMode(mode) { ui.archOpen = null; ui.mode = mode; store.set(MODE_KEY, mode); renderAll(); }
+
+function trailBar() {
+  const back = ui.trail[ui.trail.length - 1];
+  if (!back) return null;
+  const name = back.sel.type === "step" ? stepOf(back.sel.id)?.chip : partOf(back.sel.id)?.name;
+  return el("button", {type: "button", class: "lm-back", onclick: goBack}, `← Back to ${name || back.sel.id}`);
+}
+function stepList(ids, empty) {
+  const byId = tasksById();
+  const rows = ids.filter(id => byId[id]);
+  if (!rows.length) return el("p", {class: "lm-empty"}, empty);
+  return el("ul", {class: "lm-deps"}, rows.map(id => el("li", {}, el("button", {type: "button",
+    onclick: () => select({type: "step", id}, {toView: "process"})},
+    marker(stepOf(id).state, stepOf(id).cue), el("span", {}, byId[id].title, el("small", {}, stepWord(byId[id])))))));
+}
+function partList(items, empty) {
+  if (!items.length) return el("p", {class: "lm-empty"}, empty);
+  return el("ul", {class: "lm-deps"}, items.map(it => {
+    const part = partOf(it.part);
+    return el("li", {}, el("button", {type: "button", onclick: () => select({type: "part", id: it.part}, {toView: "arch"})},
+      frame(part.status), el("span", {}, part.name, el("small", {}, it.note))));
+  }));
+}
+function partsNudge(task) {
+  const build = ui.view.state.build;
+  return el("div", {class: "lm-nudge"},
+    el("p", {}, el("b", {}, "No parts linked. "), "Link the parts this step touches so the architecture map shows where it is stuck. Until then it shows on the process view only."),
+    el("div", {class: "btns"},
+      el("button", {type: "button", class: "btn", disabled: ui.view.state.archived, onclick: () => { ui.editing = task.id; put($("panel"), taskForm(task)); }}, "Link parts"),
+      el("code", {class: "mono"}, `build_state.py edit ${build} ${task.id} --parts <part>,<part>`)));
+}
+function stepHead(task) {
+  const s = stepOf(task.id), line = lineData(), phase = phaseOf(task);
+  const at = line.alerts.indexOf(task.id);
+  return [
+    el("div", {class: "lm-pbar"}, trailBar(), el("button", {class: "x", type: "button", "aria-label": "Close", onclick: closePanel}, "✕")),
+    el("div", {class: "lm-pstate"}, marker(s.state, s.cue),
+      el("div", {}, `${STATE_LABEL[s.state]}${s.cue === "running" ? ", in progress" : ""}`, el("small", {}, stepWord(task)))),
+    el("h2", {}, task.title),
+    el("div", {class: "lm-pline"}, `On the ${phase.title} line${at >= 0 ? `, stuck item ${at + 1} of ${line.alerts.length}` : ""}`),
+    s.state === "alert" ? el("div", {class: "lm-alert"}, el("p", {}, el("b", {}, s.reason)), el("p", {}, NEXT_STEP[s.cue]),
+      ui.view.architecture && !s.parts.length ? partsNudge(task) : null) : null,
+  ];
+}
+function stepLinks(task) {
+  const s = stepOf(task.id);
+  return [
+    el("div", {class: "sec"}, el("h4", {}, "Waits on"), stepList(task.after || [], "Nothing. It can start any time.")),
+    el("div", {class: "sec"}, el("h4", {}, "Unblocks"), stepList(s.unblocks, "Nothing waits on this station.")),
+    ui.view.architecture ? el("div", {class: "sec"}, el("h4", {}, "Parts it changes"),
+      partList(s.parts.map(id => ({part: id, note: CHANGE[partOf(id)?.status || "existing"]})), "No part linked in the build file.")) : null,
+  ];
+}
+
+function partPanel(part) {
+  const arch = ui.view.architecture, info = lineData().parts[part.id] || {state: null, steps: []};
+  const zone = arch.zones.find(z => z.id === part.zone);
+  const byId = tasksById();
+  const bad = info.steps.filter(id => stepOf(id).state === "alert");
+  const names = id => arch.components.find(c => c.id === id)?.name || id;
+  const talks = arch.connections.filter(c => c.from === part.id || c.to === part.id).map(c => ({
+    part: c.from === part.id ? c.to : c.from,
+    note: `${c.from === part.id ? "Sends" : "Receives"}${c.label ? `: ${c.label}` : ""}${c.status && c.status !== "existing" ? `, ${c.status} in this build` : ""}`}));
+  return [
+    el("div", {class: "lm-pbar"}, trailBar(), el("button", {class: "x", type: "button", "aria-label": "Close", onclick: closePanel}, "✕")),
+    el("div", {class: "lm-pstate"}, frame(part.status), info.state ? marker(info.state) : null,
+      el("div", {}, CHANGE[part.status], el("small", {}, info.state ? `${STATE_LABEL[info.state]}, from the steps that change it` : "Live (existing): already running, not changed by this build"))),
+    el("h2", {}, part.name),
+    el("div", {class: "lm-pline"}, `${part.kind || "Part"} in ${zone ? zone.name : part.zone}${part.release ? `, live since ${part.release}` : ""}`),
+    bad.map(id => el("div", {class: "lm-alert"}, el("p", {}, el("b", {}, `${stepOf(id).chip}: ${stepOf(id).reason}`)), el("p", {}, NEXT_STEP[stepOf(id).cue]))),
+    part.what ? el("div", {class: "sec"}, el("h4", {}, "What it is"), el("p", {}, part.what)) : null,
+    part.delta ? el("div", {class: "sec"}, el("h4", {}, "What this build changes"), el("p", {}, part.delta)) : null,
+    part.assumed ? el("div", {class: "sec"}, el("p", {class: "ar-assumed"}, part.assumed)) : null,
+    el("div", {class: "sec"}, el("h4", {}, "Steps that change it"), stepList(info.steps, "None in this build.")),
+    el("div", {class: "sec"}, el("h4", {}, "Talks to"), partList(talks.map(t => ({...t, name: names(t.part)})), "No connections recorded.")),
+    el("div", {class: "sec"}, el("h4", {}, "Where it lives"), el("p", {class: "mono"}, part.src || "Build chart")),
+  ];
+}
 
 function latestRequest(taskId) {
   const reqs = (ui.view.state.requests || []).filter(r => r.task === taskId);
@@ -1377,36 +1315,57 @@ function pendingRequest(taskId) {
 
 function closePanel() {
   ui.editing = false;
-  if (ui.route.name === "project") go(projectHref(ui.route.build));
+  ui.trail = [];
+  if (ui.route.name === "project") go(viewHref(ui.route.build, ui.mode, null));
 }
-function panelOpen() { return Boolean(ui.route.name === "project" && ui.view && (ui.route.task || ui.route.adding)); }
+function panelOpen() { return Boolean(ui.route.name === "project" && ui.view && (ui.route.sel || ui.route.adding)); }
+function sheetGrab() {
+  return el("button", {type: "button", class: "lm-grab", "aria-label": ui.sheetSmall ? "Grow the sheet" : "Shrink the sheet",
+    onclick: () => { ui.sheetSmall = !ui.sheetSmall; $("panel").classList.toggle("small", ui.sheetSmall); }}, el("i"));
+}
 function renderPanel() {
   const panel = $("panel");
   const open = panelOpen();
   panel.hidden = !open;
-  if (!open) { ui.editing = false; return; }
+  if (!open) { ui.editing = false; ui.sheetSmall = false; return; }
   if (panel.querySelector(".hold.is-holding")) return;
   if (ui.editing && panel.contains(document.activeElement)) return;
   if (ui.route.adding) {
     if (ui.editing !== "new") { ui.editing = "new"; panel.className = "poster ln-1"; put(panel, taskForm(null)); }
     return;
   }
-  const task = tasksById()[ui.route.task];
-  if (!task) { panel.className = "poster"; put(panel, el("div", {class: "sec"}, el("p", {}, "That station is no longer on this map."), el("button", {class: "btn", type: "button", onclick: closePanel}, "Close"))); return; }
+  const sel = ui.route.sel;
+  const key = `${sel.type}:${sel.id}`;
+  const fresh = ui.panelKey !== key;
+  ui.panelKey = key;
+  if (fresh) ui.sheetSmall = false;
+  const small = ui.sheetSmall ? " small" : "";
+  if (sel.type === "part") {
+    const part = partOf(sel.id);
+    panel.className = `poster lm-panel${small}`;
+    put(panel, sheetGrab(), part ? partPanel(part) : missingPanel("That part is no longer on this map."));
+    if (fresh) panel.scrollTop = 0;
+    return;
+  }
+  const task = tasksById()[sel.id];
+  if (!task) { panel.className = "poster lm-panel"; put(panel, missingPanel("That station is no longer on this map.")); return; }
   if (ui.editing === task.id) return;
   const keep = panel.querySelector("textarea.commentbox");
   if (keep) ui.drafts[task.id] = keep.value;
   const focused = document.activeElement?.classList.contains("commentbox");
-  panel.className = `poster ${phaseOf(task).cls}`;
-  put(panel, ...poster(task));
+  const scrolled = panel.scrollTop;
+  panel.className = `poster lm-panel${small}`;
+  put(panel, sheetGrab(), ...poster(task));
+  panel.scrollTop = fresh ? 0 : scrolled;
   if (focused) panel.querySelector("textarea.commentbox")?.focus();
+}
+function missingPanel(text) {
+  return el("div", {class: "sec"}, el("p", {}, text), el("button", {class: "btn", type: "button", onclick: closePanel}, "Close"));
 }
 
 function poster(task) {
-  const v = ui.view, byId = tasksById();
+  const v = ui.view;
   const state = look(task);
-  const phase = phaseOf(task);
-  const stall = stallOf(task.id);
   const actions = v.actions.tasks[task.id] || [];
   const blocked = v.actions.blocked?.[task.id];
   const warning = v.actions.warnings?.[task.id];
@@ -1422,27 +1381,15 @@ function poster(task) {
   const box = el("textarea", {class: "commentbox", rows: 2, maxlength: "4000", placeholder: "Steer the worker or note a decision", "aria-label": "Comment"});
   box.value = ui.drafts[task.id] || "";
   box.addEventListener("input", () => { ui.drafts[task.id] = box.value; });
-  const kind = task.kind === "decide" ? "Your decision" : task.kind === "deploy" ? "Deploy" : task.kind === "message" ? "Message" : "Build work";
+  const kind = task.kind === "decide" ? "Your decision" : DEPLOY_KIND.has(task.kind) ? `Deploy (${task.kind})` : task.kind === "message" ? "Message" : "Build work";
   return [
-    el("div", {class: "band"}),
-    el("header", {}, el("span", {class: "disc"}, phase.n),
-      el("div", {}, el("small", {}, `Line ${phase.n}: ${phase.title}`), el("h2", {}, task.title)),
-      el("button", {class: "x", type: "button", "aria-label": "Close", onclick: closePanel}, "✕")),
-    el("div", {class: "facts"},
-      el("div", {}, el("small", {}, "Status"), el("b", {}, LABEL[state])),
-      el("div", {}, el("small", {}, "Updated"), el("b", {}, ago(task.updated_at) || "Not yet")),
-      el("div", {}, el("small", {}, "Worker"), el("b", {}, task.launch ? task.launch.name : "None attached")),
-      el("div", {}, el("small", {}, "Kind"), el("b", {}, kind))),
+    ...stepHead(task),
     linkRow(task.links),
-    whyBox(task),
     actions.filter(a => SEALED.has(a)).map(a => sealCard(a, task, warning)),
     plain.length || blocked ? el("div", {class: "sec"}, el("h4", {}, "Actions"), el("div", {class: "btns"}, plain),
       blocked && !finished(task) && !explainOf(task.id) ? el("p", {class: "why"}, blocked) : null) : null,
-    (task.after || []).length ? el("div", {class: "sec"}, el("h4", {}, "Arrives after"), el("ul", {class: "stops"}, task.after.map(ref => {
-      const d = byId[ref];
-      return el("li", {}, d ? el("button", {type: "button", onclick: () => go(projectHref(v.state.build, ref))}, d.title) : `${ref} (removed)`,
-        d ? el("span", {class: "soft"}, ` (${LABEL[look(d)].toLowerCase()})`) : null);
-    }))) : null,
+    ...stepLinks(task),
+    whyBox(task),
     el("div", {class: "sec"}, el("h4", {}, "What it does"), el("p", {}, task.description || el("span", {class: "soft"}, "No description yet. Edit the station to add one."))),
     task.note ? el("div", {class: "sec"}, el("h4", {}, "Last result"), el("p", {}, task.note)) : null,
     task.fail ? el("div", {class: "sec"}, el("h4", {}, "If it fails"), spur(task)) : null,
@@ -1451,10 +1398,15 @@ function poster(task) {
         el("dt", {}, "Name"), el("dd", {class: "mono"}, task.launch.name),
         el("dt", {}, "Live"), el("dd", {}, worker ? (worker.live ? `yes, ${worker.activity || worker.state || "working"}` : `no, ${worker.msg || "exited"}`) : task.status === "running" ? "checking" : "not checked while idle"),
         el("dt", {}, "Runs as"), el("dd", {}, task.launch.mode === "infra" ? "infra" : task.launch.customer, task.launch.attached ? ", attached" : "", `, ${task.launch.billing}`),
+        task.launch.model ? [el("dt", {}, "Model"), el("dd", {}, `${task.launch.model}${task.launch.effort ? `, ${task.launch.effort} effort` : ""}`)] : null,
         task.launch.task_file ? [el("dt", {}, "Brief"), el("dd", {class: "mono"}, task.launch.task_file)] : null,
         req ? [el("dt", {}, "Last press"), el("dd", {}, `${req.kind}, ${req.state}${req.result ? `: ${req.result}` : ""}`)] : null,
         req?.log ? [el("dt", {}, "Log"), el("dd", {class: "mono"}, req.log)] : null)
         : el("p", {class: "why"}, "No worker yet. Start worker writes a brief from this station, what it arrives after, the goal and the comments.")),
+    el("div", {class: "sec"}, el("h4", {}, "Details"), el("dl", {class: "kv"},
+      el("dt", {}, "Kind"), el("dd", {}, kind),
+      el("dt", {}, "Status"), el("dd", {}, `${LABEL[state]} in the build file (${task.status})`),
+      el("dt", {}, "Last change"), el("dd", {}, `${stamp(task.updated_at)}${task.updated_by ? ` by ${task.updated_by}` : ""}`))),
     el("div", {class: "sec"}, el("h4", {}, `Comments (${comments.length})`),
       comments.map(c => el("div", {class: "cm"}, el("b", {}, `${c.by}, ${stamp(c.at)}`), c.text)),
       el("div", {class: "compose"}, box, el("button", {class: "btn", type: "button", onclick: () => addComment(task, box)}, "Post")),
@@ -1586,8 +1538,12 @@ function taskForm(task) {
   const checks = el("div", {class: "checks"}, others.length ? others.map(t => {
     const loops = task && reachable(byId, t.id, task.id);
     return el("label", {class: `s-${look(t)}`, title: loops ? "That station already arrives after this one" : ""},
-      el("input", {type: "checkbox", value: t.id, checked: after.has(t.id), disabled: loops}), el("span", {class: "dot", "aria-hidden": "true"}), t.title);
+      el("input", {type: "checkbox", value: t.id, checked: after.has(t.id), disabled: loops}), marker(stepOf(t.id).state, stepOf(t.id).cue), t.title);
   }) : el("span", {class: "soft"}, "No other stations yet."));
+  const arch = ui.view.architecture;
+  const linked = new Set(task ? stepOf(task.id)?.parts || [] : []);
+  const partChecks = arch ? el("div", {class: "checks"}, arch.components.map(c =>
+    el("label", {}, el("input", {type: "checkbox", value: c.id, checked: linked.has(c.id)}), frame(c.status), c.name))) : null;
   const failLabel = el("input", {type: "text", maxlength: "200", value: task?.fail?.label || "", placeholder: "For example: not ready, restart and check again"});
   const failNext = el("select", {}, el("option", {value: FAIL_END}, "■ Stop and report"),
     task ? el("option", {value: task.id, selected: task.fail?.next === task.id}, "↺ Try this station again") : null,
@@ -1595,15 +1551,17 @@ function taskForm(task) {
   const kind = el("select", {}, KINDS.map(([k, label]) => el("option", {value: k, selected: (task?.kind || "") === k}, label)));
   const dest = el("input", {type: "text", maxlength: "200", value: task?.destination || "", placeholder: "Where a deploy goes, for example the UAT2 test service"});
   const destField = el("div", {class: "field"}, el("label", {}, "Destination"), dest);
-  destField.hidden = kind.value !== "deploy";
-  kind.addEventListener("change", () => { destField.hidden = kind.value !== "deploy"; });
+  if (task?.kind && !KINDS.some(([k]) => k === task.kind)) kind.append(el("option", {value: task.kind, selected: true}, task.kind));
+  destField.hidden = !DEPLOY_KIND.has(kind.value);
+  kind.addEventListener("change", () => { destField.hidden = !DEPLOY_KIND.has(kind.value); });
   const err = el("p", {class: "err"});
   const save = async () => {
     err.textContent = "";
     const body = {build: s.build, title: title.value.trim(), description: desc.value.trim(),
       after: [...checks.querySelectorAll("input:checked")].map(c => c.value),
       fail: failLabel.value.trim() ? {label: failLabel.value.trim(), next: failNext.value} : null,
-      kind: kind.value, destination: kind.value === "deploy" ? dest.value.trim() : ""};
+      kind: kind.value, destination: DEPLOY_KIND.has(kind.value) ? dest.value.trim() : ""};
+    if (partChecks) body.parts = [...partChecks.querySelectorAll("input:checked")].map(c => c.value);
     if (phaseSel.value !== "__new") body.phase = phaseSel.value;
     else if (phaseNew.value.trim()) body.phase_title = phaseNew.value.trim();
     else if (phases.length) { err.textContent = "Name the new line."; return; }
@@ -1635,6 +1593,8 @@ function taskForm(task) {
       el("div", {class: "field"}, el("label", {}, "What it does"), desc),
       el("div", {class: "field"}, el("label", {}, "Line"), phaseSel, phaseNew),
       el("div", {class: "field"}, el("span", {class: "label"}, "Arrives after"), checks, el("div", {class: "hint"}, "A worker can't start here until every ticked station is built.")),
+      partChecks ? el("div", {class: "field"}, el("span", {class: "label"}, "Parts it touches"), partChecks,
+        el("div", {class: "hint"}, "Ticked parts show this step on the architecture map. A stuck step with no parts shows on the process view only.")) : null,
       el("div", {class: "field"}, el("label", {}, "If it fails"), failLabel, failNext),
       el("div", {class: "field"}, el("label", {}, "Kind"), kind), destField,
       err,
@@ -1856,8 +1816,14 @@ async function refresh(force) {
 async function route() {
   const previous = ui.route;
   ui.route = parseRoute();
-  if (previous.build !== ui.route.build) { ui.view = null; ui.lastStates = {}; }
-  if (previous.task !== ui.route.task || previous.adding !== ui.route.adding) ui.editing = false;
+  if (previous.build !== ui.route.build) {
+    ui.view = null;
+    ui.filters.clear(); ui.query = ""; ui.needsAt = -1; ui.opened.clear(); ui.trail = [];
+  }
+  if (ui.route.view && ui.route.view !== ui.mode) { ui.mode = ui.route.view; store.set(MODE_KEY, ui.mode); }
+  if (!ui.route.sel) ui.trail = [];
+  const same = (a, b) => (a?.type === b?.type && a?.id === b?.id);
+  if (!same(previous.sel, ui.route.sel) || previous.adding !== ui.route.adding) ui.editing = false;
   renderAll();
   await refresh(true);
 }
@@ -1865,12 +1831,11 @@ async function route() {
 $("newproject").addEventListener("click", openNewProject);
 $("theme").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && ui.archOpen) closeArchSheet();
-  else if (e.key === "Escape" && !$("dlg").open && !$("panel").hidden) closePanel();
+  if (e.key === "Escape" && !$("dlg").open && !$("panel").hidden) closePanel();
 });
 window.addEventListener("hashchange", route);
 let resizeTimer = 0;
-window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { setNetHeight(); if (ui.route.name === "project" && ui.mode !== "list") renderProject(); }, 120); });
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { setNetHeight(); if (ui.route.name === "project" && ui.mode === "arch") renderProject(); }, 120); });
 document.fonts?.ready.then(() => { if (ui.view) renderProject(); });
 
 (async () => {
