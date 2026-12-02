@@ -208,17 +208,19 @@ class LocalFileTests(AppCase):
         (self.allowed / "run.settings.json").write_text("{}")
         (self.outside / "secret.html").write_text("outside")
         (self.allowed / "link.html").symlink_to(self.outside / "secret.html")
+        self.local_token = self.json("GET", "/api/local-token")[1]["token"]
         os.environ[app.LOCAL_DIRS_ENV] = str(self.allowed)
         self.addCleanup(os.environ.pop, app.LOCAL_DIRS_ENV, None)
 
-    def local(self, path, token=TOKEN, host=None):
+    def local(self, path, token=None, host=None):
+        token = token or self.local_token
         return self.call("GET", f"/local/{urllib.parse.quote(token, safe='')}{urllib.parse.quote(str(path))}", token=None, host=host)
 
     def test_serves_files_inside_an_allowed_folder_with_a_sandbox(self):
         self.assertEqual(self.local(self.allowed / "page.html"), (200, b"<h1>Results</h1>"))
         self.assertEqual(self.local(self.allowed / "my page.html")[1], b"spaced")
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
-        conn.request("GET", f"/local/{TOKEN}{self.allowed}/page.html", headers={"Host": f"127.0.0.1:{self.port}"})
+        conn.request("GET", f"/local/{self.local_token}{self.allowed}/page.html", headers={"Host": f"127.0.0.1:{self.port}"})
         response = conn.getresponse()
         response.read()
         conn.close()
@@ -229,7 +231,7 @@ class LocalFileTests(AppCase):
         for path in (self.outside / "secret.html", "/etc/hosts", f"{self.allowed}/../outside/secret.html",
                      self.allowed / "link.html", self.allowed / ".hidden" / "x.html", self.allowed / "run.settings.json"):
             self.assertEqual(self.local(path)[0], 403, path)
-        self.assertEqual(self.call("GET", f"/local/{TOKEN}{self.allowed}/%2e%2e/outside/secret.html", token=None)[0], 403)
+        self.assertEqual(self.call("GET", f"/local/{self.local_token}{self.allowed}/%2e%2e/outside/secret.html", token=None)[0], 403)
         self.assertEqual(self.local(self.allowed)[0], 403)
         self.assertEqual(self.local(self.allowed / "missing.html")[0], 404)
 
@@ -237,9 +239,14 @@ class LocalFileTests(AppCase):
         self.assertEqual(self.local(self.allowed / "page.html", token="wrong")[0], 401)
         self.assertEqual(self.local(self.allowed / "page.html", host="evil.example")[0], 403)
 
+    def test_the_app_token_does_not_open_local_files_and_the_local_token_does_not_open_the_api(self):
+        self.assertEqual(self.local(self.allowed / "page.html", token=TOKEN)[0], 401)
+        self.assertEqual(self.call("GET", "/api/builds", token=self.local_token)[0], 401)
+        self.assertNotEqual(self.local_token, TOKEN)
+
     def test_page_routes_local_links_and_labels_live_parts(self):
         page = app.PAGE.read_text()
-        self.assertIn("/local/${encodeURIComponent(ui.token)}", page)
+        self.assertIn("/local/${encodeURIComponent(ui.localToken)}", page)
         self.assertIn("href: linkHref(l.url)", page)
         self.assertIn("Live (existing): already running, not changed by this build", page)
 

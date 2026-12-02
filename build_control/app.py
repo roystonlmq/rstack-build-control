@@ -622,7 +622,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
         if local:
-            self.send_header("Content-Security-Policy", "sandbox allow-scripts allow-popups; default-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "sandbox allow-scripts; default-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Content-Type-Options", "nosniff")
         else:
@@ -639,12 +639,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except build_state.BuildStateError as exc:
             self.send(400, {"error": str(exc)})
 
+    def local_token(self):
+        return hmac.new(self.key, b"local-files-v1", "sha256").hexdigest()
+
     def get_local(self, rest):
         try:
             if self.headers.get("Host") not in self.allowed_hosts():
                 raise ApiError(403, "wrong host")
             sent_token, _, quoted_path = rest.partition("/")
-            if not hmac.compare_digest(urllib.parse.unquote(sent_token), self.token):
+            if not hmac.compare_digest(urllib.parse.unquote(sent_token), self.local_token()):
                 raise ApiError(401, "missing or wrong token")
             target = resolve_local("/" + urllib.parse.unquote(quoted_path))
             data = target.read_bytes()
@@ -674,6 +677,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/api/builds": lambda: builds_summary(),
             "/api/build": lambda: build_view((query.get("name") or [""])[0], self.limits),
             "/api/workspace": lambda: workspace_view(self.limits),
+            "/api/local-token": lambda: {"token": self.local_token()},
             "/api/trash": lambda: {"trash": build_state.list_trash()},
             "/api/resume-prompt": lambda: resume_prompt_for((query.get("build") or [""])[0], (query.get("task") or [""])[0]),
         }
