@@ -30,6 +30,15 @@ Task kinds change the buttons the app offers:
 
 Set `BUILD_STATE_BY=<your name>` so history shows who made each change.
 
+## Work from the build
+
+For a multi-step project, the build file is the shared record of the goal, where things stand and who does what. Agents read and update it, not their own notes.
+
+- Find or seed the build before the first step, with its goal as the ultimate goal and one station per step.
+- Read it with `python3 -m build_control state show <build>` at the start of a session and before answering a status question, and report status from it.
+- Keep the now line current with `python3 -m build_control state meta <build> --now "<one line>"`.
+- Give each worker its station: the build's goal and now line, the station's title and description, what it waits on and what it unblocks. Tell it to record progress, blockers and PRs on the station as it goes, and to add follow-up work it finds as new stations with `state add ... --after <station>`, not only in prose.
+
 ## Record station results
 
 ```
