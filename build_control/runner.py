@@ -54,6 +54,7 @@ PROBE_MESSAGE_LIMIT = 80
 LINE_LIMIT = 160
 FINAL_RE = re.compile(r"^\W*(result|needs input|failed):\s*(.*)$")
 FINAL_STATUS = {"result": "done", "needs input": "needs-you", "failed": "failed"}
+NOW_RE = re.compile(r"^\W*now:\s*(.+?)\s*$")
 CHROME_RE = re.compile(r"⏵⏵|shift\+tab|usage-meter|ctx left|/effort|📁|^\[ ↩|^[\s─━╭╮╰╯│>❯]*$")
 STEP_RE = re.compile(r"^[⏺●]\s*(.+)$")
 _probe_cache = {}
@@ -93,7 +94,8 @@ def final_marker(screen):
             if not following or CHROME_RE.search(following) or FINAL_RE.match(following):
                 break
             parts.append(following)
-        return {"line": f"{found.group(1)}: {' '.join(parts)}", "status": FINAL_STATUS[found.group(1)]}
+        now = next((m.group(1) for m in (NOW_RE.match(line) for line in reversed(lines[:index])) if m), None)
+        return {"line": f"{found.group(1)}: {' '.join(parts)}", "status": FINAL_STATUS[found.group(1)], "now": now}
     return None
 
 
@@ -287,6 +289,8 @@ def context_lines(state, task, request):
     lines = [f"Build: {state['title']} ({build})"]
     if state.get("goal"):
         lines.append(f"Goal: {state['goal']}")
+    if state.get("now"):
+        lines.append(f"Now: {state['now']}")
     lines.append(f"Task: {task['title']} ({task_id})")
     if task.get("description"):
         lines.append(f"What it does: {task['description']}")
@@ -297,6 +301,9 @@ def context_lines(state, task, request):
     if deps:
         lines.append("Comes after:")
         lines += [f"- {d['title']} ({d['id']}): {d['status']}" + (f", {d['note']}" if d.get("note") else "") for d in deps]
+    unblocks = [t for t in state["tasks"] if task_id in t.get("after", [])]
+    if unblocks:
+        lines.append("Unblocks: " + "; ".join(f"{t['title']} ({t['id']})" for t in unblocks))
     if failure_line(state, task):
         lines.append(failure_line(state, task))
     if request.get("comment"):
@@ -307,6 +314,19 @@ def context_lines(state, task, request):
         lines.append("Comments on this task, oldest first. They steer this work; follow the newest when they disagree:")
         lines += comment_lines(task["comments"])
     return lines
+
+
+def station_lines(state, task):
+    build, task_id = state["build"], task["id"]
+    return [
+        "Update your station as you go; your last line also updates it.",
+        f"- progress or blocker: `{tool_command('set', build, task_id, 'running', '--note', repr('<one line>'))}`",
+        f"- PR or page: `{tool_command('link', build, task_id, '<url>', '--label', repr('<label>'))}`",
+        f"- follow-up work you find: `{tool_command('add', build, '<new-id>', '--phase', task['phase'], '--title', repr('<title>'), '--after', task_id)}`",
+        f"- read the whole build: `{tool_command('show', build)}`",
+        "Your last line maps onto the station: result: -> done, needs input: -> needs you, failed: -> failed. "
+        "To change the build's now line, put `now: <one line>` on its own line just above it.",
+    ]
 
 
 def queued_brief(state, task, request):
@@ -322,6 +342,7 @@ def queued_brief(state, task, request):
     lines.append("")
     lines.append(f"When done, run `{tool_command('set', build, task_id, 'done', '--note', repr('<one line>'))}` "
                  f"and link any PR with `{tool_command('link', build, task_id, '<url>', '--label', repr('PR #<n>'))}`.")
+    lines += ["", *station_lines(state, task)]
     return "\n".join(lines) + "\n"
 
 
@@ -349,7 +370,8 @@ def queued_launch(state, task, brief_path, billing, mode):
 
 
 def launch_brief(state, task, request, base_text):
-    return "\n".join(context_lines(state, task, request) + ["", "Your brief:", "", base_text.rstrip()]) + "\n"
+    return "\n".join(context_lines(state, task, request) + ["", *station_lines(state, task), "", "Your brief:", "",
+                                                            base_text.rstrip()]) + "\n"
 
 
 def resume_message(comments):
@@ -462,7 +484,8 @@ class Runner:
                 with contextlib.suppress(build_state.BuildStateError, OSError):
                     build_state.record_result(build, task["id"], result["status"], result["line"], result["source"],
                                               expect_at=task.get("status_at"), by=RUNNER,
-                                              links=station_links({**task, "result": {"line": result["line"]}}))
+                                              links=station_links({**task, "result": {"line": result["line"]}}),
+                                              now=result.get("now"))
 
     def link_stations(self):
         records = {}
