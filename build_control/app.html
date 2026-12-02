@@ -106,6 +106,13 @@ body.panel-open .layout{grid-template-columns:minmax(0,1fr) var(--poster-w)}
 .status-now b{color:var(--ink)}
 .toolbar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:var(--sp-5) 0 0}
 .toolbar .spacer{flex:1}
+.lm-checks{margin:var(--sp-3) 0 0;padding:var(--sp-2) var(--sp-4);border:var(--line-rule) solid var(--sign-soft);font-size:var(--fs-sm)}
+.lm-checks.bad{border-color:var(--fail)}
+.lm-checks.bad summary b{color:var(--fail)}
+.lm-checks summary{cursor:pointer}
+.lm-checks ul{margin:var(--sp-2) 0 0;padding-left:var(--sp-5)}
+.lm-checks li{margin:var(--sp-1) 0}
+.lm-checks code{font-size:var(--fs-sm);word-break:break-all}
 .banner{margin:var(--sp-4) 0;padding:var(--sp-3) var(--sp-4);border:var(--line-rule) solid var(--fail);color:var(--fail);font-weight:var(--fw-label)}
 
 
@@ -531,8 +538,10 @@ function svg(tag, attrs = {}) {
 function cssNum(name, scope = document.documentElement) { return parseFloat(getComputedStyle(scope).getPropertyValue(name)) || 0; }
 
 function takeToken() {
-  const fromHash = new URLSearchParams(location.hash.slice(1)).get("token");
-  if (fromHash) { store.set(TOKEN_KEY, fromHash); store.sset(TOKEN_KEY, fromHash); history.replaceState(null, "", "#/home"); return fromHash; }
+  const params = new URLSearchParams(location.hash.slice(1));
+  const fromHash = params.get("token");
+  const to = params.get("to");
+  if (fromHash) { store.set(TOKEN_KEY, fromHash); store.sset(TOKEN_KEY, fromHash); history.replaceState(null, "", to?.startsWith("/p/") ? `#${to}` : "#/home"); return fromHash; }
   return store.get(TOKEN_KEY) || store.sget(TOKEN_KEY) || "";
 }
 async function api(path, body) {
@@ -918,9 +927,11 @@ function runsOf(ids) {
 }
 function foldKey(phase, run) { return `${ui.view.state.build}:${phase.id}:${run.ids[0]}`; }
 
+function lineHeader(line) { return line.headers[ui.mode === "arch" && line.headers.architecture ? "architecture" : "process"]; }
 function lineSign(s, line) {
-  const total = s.tasks.length || 1;
-  const c = line.counts;
+  const head = lineHeader(line);
+  const total = head.total || 1;
+  const c = head.counts;
   const pct = k => `${(100 * c[k] / total).toFixed(2)}%`;
   const search = el("input", {class: "lm-search", id: "lmsearch", type: "search", value: ui.query, placeholder: "Find a step, part, PR or worker",
     "aria-label": "Find a step, part, PR or worker"});
@@ -935,7 +946,8 @@ function lineSign(s, line) {
     el("div", {class: "top"},
       el("div", {}, el("small", {}, s.archived ? "Archived project" : "Project"), el("h1", {}, s.title),
         s.now ? el("p", {class: "now"}, el("b", {}, "Now: "), s.now) : null),
-      el("div", {class: "meta"}, `Updated ${stamp(s.updated_at)}`, el("br"), `${c.built + c.deployed} of ${s.tasks.length} stations built or deployed`)),
+      el("div", {class: "meta"}, `Updated ${stamp(s.updated_at)}`, el("br"), el("span", {class: "head-count"}, head.text),
+        head.unmarked ? [el("br"), `${head.unmarked} not changed by this build`] : null)),
     el("div", {class: "prog", "aria-hidden": "true"},
       el("i", {style: `width:${pct("deployed")};background:var(--deployed)`}), el("i", {style: `width:${pct("built")};background:var(--built-soft)`}),
       el("i", {style: `width:${pct("alert")};background:var(--alert)`})),
@@ -943,14 +955,24 @@ function lineSign(s, line) {
       el("details", {class: "goal"}, el("summary", {}, "Goal"), el("p", {}, s.goal || "No goal written yet. Edit the project to add one."))));
 }
 
+function checkBanner(checks) {
+  if (!checks || !checks.findings.length) return null;
+  const words = [checks.problems ? `${checks.problems} problem${checks.problems === 1 ? "" : "s"}` : null,
+    checks.warnings ? `${checks.warnings} warning${checks.warnings === 1 ? "" : "s"}` : null].filter(Boolean).join(", ");
+  return el("details", {class: `lm-checks${checks.problems ? " bad" : ""}`, id: "lmchecks"},
+    el("summary", {}, el("b", {}, words), " in this build's map. The same list as python3 -m build_control state check ", checks.build),
+    el("ul", {}, checks.findings.map(f => el("li", {class: f.level},
+      el("b", {}, `${f.level === "problem" ? "Problem" : "Warning"}: `), `${f.message}. `, el("code", {}, f.fix)))));
+}
 function lineStrip(line) {
   const open = ui.stripOpen;
+  const counts = lineHeader(line).counts;
   const n = line.alerts.length;
   const chip = k => el("button", {type: "button", class: `lm-chip c-${k}`, "aria-pressed": String(ui.filters.has(k)), title: `Show only ${STATE_LABEL[k]}`,
     onclick: () => { ui.filters.has(k) ? ui.filters.delete(k) : ui.filters.add(k); renderProject(); }},
-    marker(k), el("span", {class: "lbl-long"}, STATE_LABEL[k]), el("span", {class: "lbl-short"}, SHORT_LABEL[k]), el("b", {}, line.counts[k]));
+    marker(k), el("span", {class: "lbl-long"}, STATE_LABEL[k]), el("span", {class: "lbl-short"}, SHORT_LABEL[k]), el("b", {}, counts[k]));
   const summary = el("button", {type: "button", class: "lm-sum", onclick: () => toggleStrip(true), title: "Show the counts that filter the map"},
-    STATE_ORDER.map(k => el("span", {class: `c-${k}`}, marker(k), el("b", {}, line.counts[k]))));
+    STATE_ORDER.map(k => el("span", {class: `c-${k}`}, marker(k), el("b", {}, counts[k]))));
   const needs = el("button", {type: "button", class: "lm-needs", disabled: !n, onclick: nextNeedsMe},
     !n ? "Nothing needs you" : ui.needsAt < 0 ? `What needs me (${n})` : `Next that needs me (${ui.needsAt + 1} of ${n})`);
   const notes = [];
@@ -1027,7 +1049,7 @@ function archEmpty(build) {
   return el("div", {class: "ar-empty"}, el("h2", {}, "No architecture drawn for this project yet"),
     el("p", {}, "Describe the system as zones, components and connections, and this view draws it with the steps that change each part."),
     el("p", {}, "Add one from a terminal, or ask an agent to fill it in:"),
-    el("pre", {}, `python3 build_control/state.py arch-set ${build} --file architecture.json\nbuild_state.py arch-zone | arch-part | arch-link ${build} ...\nbuild_state.py edit ${build} <step> --parts <part>,<part>`),
+    el("pre", {}, `python3 -m build_control state arch-set ${build} --file architecture.json\npython3 -m build_control state arch-zone | arch-part | arch-link ${build} ...\npython3 -m build_control state edit ${build} <step> --parts <part>,<part>`),
     el("p", {class: "soft"}, "The build-control skill lists every arch command and the JSON shape."));
 }
 function archGridTemplate(zones) {
@@ -1211,6 +1233,7 @@ function renderProject() {
   put(page,
     lineSign(s, v.line),
     ui.error ? el("div", {class: "banner"}, ui.error) : null,
+    checkBanner(v.checks),
     lineStrip(v.line),
     body,
     el("div", {class: "toolbar lm-tools"},
@@ -1255,7 +1278,7 @@ function partsNudge(task) {
     el("p", {}, el("b", {}, "No parts linked. "), "Link the parts this step touches so the architecture map shows where it is stuck. Until then it shows on the process view only."),
     el("div", {class: "btns"},
       el("button", {type: "button", class: "btn", disabled: ui.view.state.archived, onclick: () => { ui.editing = task.id; put($("panel"), taskForm(task)); }}, "Link parts"),
-      el("code", {class: "mono"}, `build_state.py edit ${build} ${task.id} --parts <part>,<part>`)));
+      el("code", {class: "mono"}, `python3 -m build_control state edit ${build} ${task.id} --parts <part>,<part>`)));
 }
 function stepHead(task) {
   const s = stepOf(task.id), line = lineData(), phase = phaseOf(task);

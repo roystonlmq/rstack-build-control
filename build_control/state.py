@@ -206,7 +206,7 @@ def create_build(build, title, customer=None, goal="", plan=None, now="", by=Non
             "tasks": [],
             "history": [],
         }
-        revision = commit(path, state, at, {"by": by or default_by(), "event": "init"})
+        revision = commit(path, state, at, {"by": by or default_by(), "event": "init", "now": state["now"]})
     return f"ok {build} r{revision}: created {path}"
 
 
@@ -584,6 +584,8 @@ def set_task(build, task_id, status, note=None, now=None, by=None):
         entry = {"by": by, "event": "set", "task": task_id, "from": previous, "to": status}
         if note is not None:
             entry["note"] = note
+        if now is not None:
+            entry["now"] = now
         return entry, f"{task_id} {previous} -> {status}"
 
     return mutate(build, change)
@@ -630,7 +632,13 @@ def add_links(build, task_id, links, by=None):
     return mutate(build, change)
 
 
-def record_result(build, task_id, status, line, source, expect_at=None, by=None, links=()):
+def result_note(task, status, line):
+    if status == "done" and queue_mode(task) == "deploy" and task.get("destination"):
+        return f"deployed to {task['destination']}: {line}"
+    return line
+
+
+def record_result(build, task_id, status, line, source, expect_at=None, by=None, links=(), now=None):
     status = checked_status(status)
     by = by or default_by()
 
@@ -639,12 +647,16 @@ def record_result(build, task_id, status, line, source, expect_at=None, by=None,
         if task["status"] != "running" or (expect_at is not None and task.get("status_at") != expect_at):
             raise BuildStateError(f"task {task_id!r} changed before its result could be recorded")
         worker = (task.get("launch") or {}).get("name")
-        task.update(status=status, status_at=at, updated_at=at, updated_by=by, note=line,
+        note = result_note(task, status, line)
+        task.update(status=status, status_at=at, updated_at=at, updated_by=by, note=note,
                     result={"line": line, "status": status, "source": source, "worker": worker, "at": at})
         if links:
             task["links"] = merge_links(task.get("links", []), links)
-        entry = {"by": by, "event": "result", "task": task_id, "from": "running", "to": status, "note": line,
+        entry = {"by": by, "event": "result", "task": task_id, "from": "running", "to": status, "note": note,
                  "source": source}
+        if now:
+            state["now"] = now
+            entry["now"] = now
         return entry, f"{task_id} running -> {status} from {source}"
 
     return mutate(build, change)
@@ -1755,9 +1767,224 @@ def line_view(state, stalled=None, queued=None):
         parts[part["id"]] = {"state": steps[on[0]]["state"] if on else None, "steps": on}
     order = [task["id"] for task in tasks]
     alerts = [task_id for task_id in order if steps[task_id]["state"] == "alert"]
-    counts = {kind: sum(1 for step in steps.values() if step["state"] == kind) for kind in LINE_STATES}
-    return {"steps": steps, "parts": parts, "order": order, "alerts": alerts, "counts": counts,
-            "unlinked": [task_id for task_id in alerts if not steps[task_id]["parts"]] if parts else []}
+    headers = view_headers(steps, parts if "architecture" in state else None)
+    return {"steps": steps, "parts": parts, "order": order, "alerts": alerts, "counts": headers["process"]["counts"],
+            "headers": headers, "unlinked": [task_id for task_id in alerts if not steps[task_id]["parts"]] if parts else []}
+
+
+def view_header(marks, noun):
+    counts = {kind: marks.count(kind) for kind in LINE_STATES}
+    return {"counts": counts, "total": len(marks), "noun": noun, "unmarked": marks.count(None),
+            "text": f"{counts['built'] + counts['deployed']} of {len(marks)} {noun} built or deployed"}
+
+
+def view_headers(steps, parts):
+    return {"process": view_header([step["state"] for step in steps.values()], "stations"),
+            "architecture": None if parts is None else view_header([part["state"] for part in parts.values()], "parts")}
+
+
+PROBLEM = "problem"
+WARNING = "warning"
+FINISHED_STATES = ("built", "deployed")
+CHANGED_PARTS = ("new", "changed", "retired")
+OPEN_AFTER = ("not-started", "failed")
+STALE_AFTER = datetime.timedelta(hours=24)
+TOOL_NAME = "python3 -m build_control state"
+
+
+def finding(level, check, message, fix):
+    return {"level": level, "check": check, "message": message, "fix": fix}
+
+
+def check_part_markers(state, line):
+    build = state["build"]
+    drawn = {part["id"]: {s["id"] for s in part["station_list"]} for part in (architecture_view(state) or {}).get("components", [])}
+    found = []
+    for task_id in line["order"]:
+        step = line["steps"][task_id]
+        if step["state"] not in FINISHED_STATES:
+            continue
+        for part_id in step["parts"]:
+            info = line["parts"].get(part_id) or {"state": None, "steps": []}
+            others = {line["steps"][other]["state"] for other in info["steps"] if other != task_id}
+            if task_id not in info["steps"] or task_id not in drawn.get(part_id, set()):
+                found.append(finding(PROBLEM, "part-marker", f"{task_id} names part {part_id}, but the architecture view does not list it on that part",
+                                     f"{TOOL_NAME} edit {build} {task_id} --parts {','.join(step['parts'])}"))
+            elif info["state"] != step["state"] and info["state"] not in others:
+                found.append(finding(PROBLEM, "part-marker", f"{task_id} is {step['state']} and names part {part_id}, "
+                                     f"but the part shows {info['state'] or 'no marker'}",
+                                     f"compare line_view parts[{part_id!r}] with the stations on it; the marker rule has drifted"))
+    return found
+
+
+def check_part_links(state):
+    arch = state.get("architecture")
+    if not arch:
+        return []
+    build = state["build"]
+    tasks = {task["id"] for task in state["tasks"]}
+    found = []
+    for part in arch["components"]:
+        stations = part.get("stations", [])
+        for missing in [s for s in stations if s not in tasks]:
+            found.append(finding(PROBLEM, "part-station", f"part {part['id']} names station {missing}, which does not exist",
+                                 f"{TOOL_NAME} arch-part {build} {part['id']} --stations {','.join(s for s in stations if s in tasks)}"))
+        if part["status"] in CHANGED_PARTS and not any(s in tasks for s in stations):
+            found.append(finding(PROBLEM, "part-unlinked", f"part {part['id']} is {part['status']} but no station builds it",
+                                 f"{TOOL_NAME} edit {build} <station> --parts {part['id']}, or arch-part {build} {part['id']} --status existing"))
+    for connection in arch["connections"]:
+        station = connection.get("station")
+        if station and station not in tasks:
+            found.append(finding(PROBLEM, "part-station", f"connection {connection['from']} -> {connection['to']} names station {station}, which does not exist",
+                                 f"{TOOL_NAME} arch-link {build} {connection['from']} {connection['to']} --station <station>"))
+    return found
+
+
+def check_not_on_map(state, line):
+    if "architecture" not in state:
+        return []
+    return [finding(WARNING, "not-on-map", f"{task_id} is {line['steps'][task_id]['state']} but names no part, so it counts on Process only",
+                    f"{TOOL_NAME} edit {state['build']} {task_id} --parts <part>")
+            for task_id in line["order"] if line["steps"][task_id]["state"] in FINISHED_STATES and not line["steps"][task_id]["parts"]]
+
+
+def check_counts(state, line, stalled=None):
+    found = []
+    headers = line["headers"]
+    process = [line_state(state, task, stalled)[0] for task in state["tasks"]]
+    expected = {"process": view_header(process, "stations")}
+    if "architecture" in state:
+        components = state["architecture"]["components"]
+        expected["architecture"] = view_header([(line["parts"].get(p["id"]) or {}).get("state") for p in components], "parts")
+    elif headers["architecture"] is not None:
+        found.append(finding(PROBLEM, "counts", "the Architecture tab has counts but the build has no architecture",
+                             "line_view must return headers.architecture = None without an architecture"))
+    for tab, want in expected.items():
+        have = headers.get(tab)
+        if have != want:
+            found.append(finding(PROBLEM, "counts", f"{tab} header says {have and have['counts']} of {have and have['total']}, "
+                                 f"the {want['noun']} say {want['counts']} of {want['total']}",
+                                 "the header must be built from view_headers in line_view, not counted again in the page"))
+    return found
+
+
+def after_cycle(state):
+    after = {task["id"]: [ref for ref in task.get("after", [])] for task in state["tasks"]}
+    seen, path = set(), []
+
+    def visit(task_id):
+        if task_id in path:
+            return path[path.index(task_id):] + [task_id]
+        if task_id in seen or task_id not in after:
+            return None
+        seen.add(task_id)
+        path.append(task_id)
+        for ref in after[task_id]:
+            loop = visit(ref)
+            if loop:
+                return loop
+        path.pop()
+        return None
+
+    for task_id in after:
+        loop = visit(task_id)
+        if loop:
+            return loop
+    return None
+
+
+def check_dependencies(state):
+    build = state["build"]
+    tasks = {task["id"]: task for task in state["tasks"]}
+    found = []
+    for task in state["tasks"]:
+        for ref in task.get("after", []):
+            if ref not in tasks:
+                found.append(finding(PROBLEM, "after-missing", f"{task['id']} waits on {ref}, which does not exist",
+                                     f"{TOOL_NAME} add {build} {ref} --phase {task['phase']} --title ..., or drop it from {task['id']}'s after list"))
+            elif task["status"] == "done" and tasks[ref]["status"] in OPEN_AFTER:
+                found.append(finding(WARNING, "after-open", f"{task['id']} is done but waits on {ref}, which is {tasks[ref]['status']}",
+                                     f"{TOOL_NAME} set {build} {ref} done|skipped, or move {task['id']} back"))
+    loop = after_cycle(state)
+    if loop:
+        found.append(finding(PROBLEM, "after-cycle", f"tasks wait on each other in a loop: {' -> '.join(loop)}",
+                             f"remove one of these after links in {build}"))
+    return found
+
+
+def parsed_time(value):
+    try:
+        return datetime.datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def now_line_at(state):
+    for entry in reversed(state.get("history", [])):
+        if "now" in entry:
+            return parsed_time(entry.get("at")) if entry["now"] == state.get("now") else None
+    return None
+
+
+def check_stale(state):
+    said = now_line_at(state) if state.get("now") else None
+    stamps = [(parsed_time(task.get("updated_at")), task["id"]) for task in state["tasks"]]
+    stamps = [(at, task_id) for at, task_id in stamps if at]
+    if not said or not stamps:
+        return []
+    newest, task_id = max(stamps)
+    if newest - said <= STALE_AFTER:
+        return []
+    hours = int((newest - said).total_seconds() // 3600)
+    return [finding(WARNING, "stale", f"the now line is {hours} h older than the newest station update ({task_id} at {newest.isoformat()})",
+                    f"{TOOL_NAME} meta {state['build']} --now \"<where the build stands>\"")]
+
+
+def check_links(state):
+    local = dict.fromkeys((task["id"], link.get("url", "")) for task in state["tasks"] for link in task.get("links", [])
+                          if is_local_link(link.get("url", "")))
+    return [finding(WARNING, "local-link", f"{task_id} links {url}, a local file that opens on this machine through the build app but not from a phone",
+                    "publish the page and link that URL") for task_id, url in local]
+
+
+def check_build(state, stalled=None, queued=None):
+    line = line_view(state, stalled, queued)
+    findings = (check_part_markers(state, line) + check_part_links(state) + check_counts(state, line, stalled)
+                + check_dependencies(state) + check_not_on_map(state, line) + check_stale(state) + check_links(state))
+    findings.sort(key=lambda f: f["level"] != PROBLEM)
+    return {"build": state["build"], "problems": sum(1 for f in findings if f["level"] == PROBLEM),
+            "warnings": sum(1 for f in findings if f["level"] == WARNING), "findings": findings, "headers": line["headers"]}
+
+
+def check_lines(report):
+    head = f"{report['build']}: {report['problems']} problems, {report['warnings']} warnings"
+    return [head] + [f"  {f['level']} [{f['check']}] {f['message']}. fix: {f['fix']}" for f in report["findings"]]
+
+
+def check_targets(args):
+    if args.all:
+        return sorted(path.stem for path in state_dir().glob("*.json") if ID_PATTERN.fullmatch(path.stem))
+    if not args.build:
+        raise BuildStateError("name a build or pass --all")
+    return [args.build]
+
+
+def cmd_check(args):
+    lines, failed = [], False
+    for build in check_targets(args):
+        try:
+            state = read_state(build_path(build), build)
+        except BuildStateError as exc:
+            lines.append(f"{build}: 1 problems, 0 warnings")
+            lines.append(f"  problem [unreadable] {exc}. fix: repair the JSON by hand")
+            failed = True
+            continue
+        if args.all and state.get("archived"):
+            continue
+        report = check_build(state)
+        failed = failed or report["problems"] > 0
+        lines.extend(check_lines(report))
+    return "\n".join(lines), 1 if failed else 0
 
 
 def architecture_change(build, make, event, message, by=None):
@@ -2077,6 +2304,11 @@ def parser():
     rm_zone = command("arch-rm-zone", cmd_arch_rm_zone, "remove an empty zone")
     rm_zone.add_argument("id")
 
+    check = commands.add_parser("check", help="check that the Process and Architecture views agree; exits 1 on a problem")
+    check.add_argument("build", nargs="?")
+    check.add_argument("--all", action="store_true", help="check every build that is not archived")
+    check.set_defaults(handler=cmd_check)
+
     show = command("show", cmd_show, "print the build", writes=False)
     show.add_argument("--json", action="store_true")
     return root
@@ -2085,14 +2317,16 @@ def parser():
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
-        print(args.handler(args))
+        output = args.handler(args)
+        text, code = output if isinstance(output, tuple) else (output, 0)
+        print(text)
+        return code
     except BuildStateError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     except OSError as exc:
         print(f"error: {exc.strerror or exc} ({exc.filename or state_dir()})", file=sys.stderr)
         return 1
-    return 0
 
 
 if __name__ == "__main__":

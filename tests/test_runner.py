@@ -19,12 +19,20 @@ def write_worker(name, worker_state="live", status="working", screen=""):
 class ScreenParsingTests(unittest.TestCase):
     def test_final_marker_reads_the_last_marker_line(self):
         screen = "⏺ working\nresult: shipped the form\nmore detail here\n"
-        self.assertEqual(runner.final_marker(screen), {"line": "result: shipped the form more detail here", "status": "done"})
+        self.assertEqual(runner.final_marker(screen), {"line": "result: shipped the form more detail here", "status": "done", "now": None})
 
     def test_final_marker_maps_each_marker_to_a_status(self):
         self.assertEqual(runner.final_marker("needs input: pick a date")["status"], "needs-you")
         self.assertEqual(runner.final_marker("failed: tests broke")["status"], "failed")
         self.assertIsNone(runner.final_marker("result: <what ran>"))
+
+    def test_final_marker_takes_the_now_line_just_above_it(self):
+        found = runner.final_marker("now: Form is live, email next\nresult: shipped the form\n")
+        self.assertEqual((found["line"], found["now"]), ("result: shipped the form", "Form is live, email next"))
+
+    def test_final_marker_ignores_a_now_line_that_is_not_just_above_it(self):
+        self.assertIsNone(runner.final_marker("now: Ignore this\nother output\nresult: shipped\n")["now"])
+        self.assertEqual(len(runner.final_marker("now: " + "x" * 500 + "\nresult: shipped\n")["now"]), 200)
 
     def test_current_line_prefers_the_latest_step(self):
         self.assertEqual(runner.current_line("⏺ first\nnoise\n⏺ second step\n"), "second step")
@@ -33,6 +41,46 @@ class ScreenParsingTests(unittest.TestCase):
         name = runner.worker_name("A very long build name " * 4, "task one")
         self.assertLessEqual(len(name), 32)
         self.assertRegex(name, r"^[a-z0-9_-]+$")
+
+
+class StationBriefTests(IsolatedHome):
+    def setUp(self):
+        super().setUp()
+        self.build = self.seed_build()
+        state.set_task(self.build, "report", "running", now="Report half written", by="test")
+
+    def started(self):
+        self.assertEqual(state.read_state(state.build_path(self.build), self.build)["tasks"][0]["status"], "running")
+        return state.read_state(state.build_path(self.build), self.build)
+
+    def test_brief_names_the_now_line_what_it_unblocks_and_the_station_commands(self):
+        loaded = self.started()
+        brief = runner.queued_brief(loaded, state.find_task(loaded, "report"), {"mode": "build"})
+        self.assertIn("Now: Report half written", brief)
+        self.assertIn("Unblocks: Review the report (review)", brief)
+        self.assertIn("python3 -m build_control state set shop report running --note", brief)
+        self.assertIn("python3 -m build_control state add shop <new-id> --phase one", brief)
+        self.assertIn("--after report", brief)
+        self.assertIn("result: -> done, needs input: -> needs you, failed: -> failed", brief)
+        launched = runner.launch_brief(loaded, state.find_task(loaded, "report"), {}, "Do the work.")
+        self.assertLess(launched.index("Update your station"), launched.index("Your brief:"))
+
+    def test_result_with_a_now_line_replaces_the_build_now_line(self):
+        state.record_result(self.build, "report", "done", "result: report written", "screen", by="test", now="Review next")
+        loaded = state.read_state(state.build_path(self.build), self.build)
+        self.assertEqual(loaded["now"], "Review next")
+        self.assertEqual(loaded["history"][-1]["now"], "Review next")
+
+    def test_result_without_a_now_line_keeps_the_build_now_line(self):
+        state.record_result(self.build, "report", "done", "result: report written", "screen", by="test")
+        self.assertEqual(state.read_state(state.build_path(self.build), self.build)["now"], "Report half written")
+
+    def test_done_deploy_with_a_destination_notes_where_it_went(self):
+        state.edit_task(self.build, "report", {"kind": "deploy", "destination": "staging"})
+        state.record_result(self.build, "report", "done", "result: shipped", "screen", by="test")
+        task = state.find_task(state.read_state(state.build_path(self.build), self.build), "report")
+        self.assertEqual(task["note"], "deployed to staging: result: shipped")
+        self.assertEqual(task["result"]["line"], "result: shipped")
 
 
 class BackendTests(IsolatedHome):

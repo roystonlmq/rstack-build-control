@@ -51,6 +51,7 @@ python3 -m build_control state link my-build design https://github.com/example-o
 python3 -m build_control state hold my-build design --reason "another check is using the browser" --on "the staging browser"
 python3 -m build_control state release my-build design
 python3 -m build_control state show my-build
+python3 -m build_control state check my-build
 python3 -m build_control state edit my-build design --kind deploy --parts orders,menu
 ```
 
@@ -81,6 +82,16 @@ A project page has two views of one build, Process and Architecture, switched by
 Process lists each phase as a line of stations. Runs of 3 or more built stations fold into one row, stuck stations show their reason in red, and there are no dependency lines: Waits on, Unblocks and Parts it changes sit in the tap detail, and each link there leaves a Back trail. Architecture draws zones and parts with frames for new, changed, existing and retired, each part named with chips for its steps (+N beyond two). A strip under the header counts the four states. A count filters both views when tapped, and the strip folds to one line. What needs me steps through every stuck item in turn. The detail opens as a side panel on a laptop and a bottom sheet on a phone.
 
 Deep links: `#/p/<build>`, `#/p/<build>/process`, `#/p/<build>/arch`, then `/step/<task>` or `/part/<component>`, for example `#/p/my-build/arch/step/design`. The older `#/p/<build>/t/<task>` still opens the step in the last view used.
+
+## Check that the views agree
+
+`python3 -m build_control state check <build>` (or `--all`) reads the build JSON and writes nothing. It prints `<build>: N problems, M warnings`, then one line per finding with a `fix:` hint, and exits 1 when any build has a problem. `--all` skips archived builds.
+
+- Problems: a built or deployed station whose part marker on the Architecture view disagrees with `line_view` (the function the page draws with); a `new`, `changed` or `retired` part no station builds; a part or connection naming a station that does not exist; a Process or Architecture header count that differs from its stations or parts; an `after` that names no task, or a loop of `after` links.
+- Warnings: a built or deployed station that names no part ("not on the map", so the two views' counts reconcile); a done station waiting on a not-started or failed one; a now line more than 24 h older than the newest station update (dated from the history entry that set it); a `file://` or bare local path link.
+- The page shows the same list as a banner above the counts, from the same `check_build` call.
+- The Process header counts stations and the Architecture header counts parts, with the parts no station touches listed as "not changed by this build". Both come from `line_view`'s `headers`.
+- Appending `&to=/p/<build>/arch` (or `/process`) to the printed URL opens that view after the token is stored.
 
 ## Architecture tab
 
@@ -116,6 +127,10 @@ export BUILD_CONTROL_AWAIT='my-waiter {name}'
 ```
 
 Fields are `{client}` (`--infra` for internal work), `{name}`, `{task_file}`, `{billing}`, `{model}`, `{effort}`, `{cwd}` and `{worktree}`. A token that is only a field is dropped when the field is empty. The launcher must start a worker and exit when it finishes. The runner reads the exit code (0 done, 3 blocked, anything else failed) and the last marker line in the launcher's log. The waiter does the same for an already-running worker. Without a launcher, Start and Restart fail with a message that names the missing setting. Everything else still works.
+
+Every brief the runner writes starts from the build file: the build title, goal and now line, the station's title, description, note and comments, what it waits on (with status) and what it unblocks. It then lists the exact `set`, `link`, `add` and `show` commands for that station. `add` is for follow-up stations the worker finds, placed after its own station.
+
+When a worker finishes, its last marker line sets the station: `result:` sets done, `needs input:` needs-you and `failed:` failed, with the line as the note and any PR in it linked. A line `now: <text>` just above the marker replaces the build's now line; without one the now line stays. A done station of kind deploy with a destination notes `deployed to <destination>: <line>`.
 
 To drive another worker system, set `BUILD_CONTROL_BACKEND` to `module` or `module:Name`. The module needs a class or instance that subclasses `build_control.workers.FileBackend`. `examples/herdr_backend.py` is an optional adapter for the [Herdr](https://herdr.dev) `hc` terminal CLI. Run it with `PYTHONPATH=. BUILD_CONTROL_BACKEND=examples.herdr_backend`. It has not been tested against a live Herdr install.
 

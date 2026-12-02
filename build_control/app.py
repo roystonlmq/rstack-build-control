@@ -274,6 +274,7 @@ def build_view(name, limits=None):
     return {"state": state, "actions": build_state.available_actions(state, stalled_of(health)), "queued": queued,
             "explain": build_state.explain_all(state, stalled_of(health), queued),
             "architecture": build_state.architecture_view(state), "line": build_state.line_view(state, stalled_of(health), queued),
+            "checks": build_state.check_build(state, stalled_of(health), queued),
             "modes": modes, "workers": health, "status": project_status(state), "runner": runner_status(),
             "limits": limits, "slots": slot_count(healths, limits), "lanes": now_next(states, healths, order, name)}
 
