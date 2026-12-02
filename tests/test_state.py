@@ -1,3 +1,5 @@
+import contextlib
+import io
 import unittest
 
 from build_control import state
@@ -74,6 +76,19 @@ class StateTests(IsolatedHome):
         with self.assertRaises(state.BuildStateError):
             state.cmd_request(type("Args", (), {"kind": "approve", "mode": None, "destination": None, "build": build,
                                                 "task": "report", "by": "test", "comment": None})())
+
+    def test_link_warns_for_local_paths_and_stays_quiet_for_urls(self):
+        build = self.seed_build()
+        for url in ("file:///Users/me/ws/review.html", "/Users/me/ws/review.html"):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(state.main(["link", build, "report", url, "--by", "t"]), 0)
+            self.assertIn("local file", err.getvalue())
+            self.assertIn("phone", err.getvalue())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(state.main(["link", build, "report", "https://example.com/x", "--by", "t"]), 0)
+        self.assertEqual(err.getvalue(), "")
 
     def test_cli_round_trip(self):
         self.assertEqual(state.main(["init", "cli", "--title", "CLI build", "--customer", "infra", "--by", "t"]), 0)

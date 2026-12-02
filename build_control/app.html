@@ -591,9 +591,22 @@ function projectHref(build, task) { return `#/p/${encodeURIComponent(build)}${ta
 
 function tasksById() { return Object.fromEntries((ui.view?.state.tasks || []).map(t => [t.id, t])); }
 const RESUMABLE = new Set(["stalled", "needs-you", "failed", "blocked"]);
+function localPath(url) {
+  if (url.startsWith("file://")) {
+    const rest = url.slice(7).replace(/^localhost(?=\/)/, "");
+    return rest.startsWith("/") ? rest.split(/[?#]/)[0] : null;
+  }
+  return url.startsWith("/") && !url.startsWith("//") ? url.split(/[?#]/)[0] : null;
+}
+function linkHref(url) {
+  const path = localPath(url);
+  if (path === null) return url;
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  return `/local/${encodeURIComponent(ui.token)}${encoded}`;
+}
 function linkRow(links) {
   if (!links?.length) return null;
-  return el("div", {class: "links"}, links.map(l => el("a", {href: l.url, target: "_blank", rel: "noopener noreferrer", title: l.url}, l.label)));
+  return el("div", {class: "links"}, links.map(l => el("a", {href: linkHref(l.url), target: "_blank", rel: "noopener noreferrer", title: l.url}, l.label)));
 }
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); } catch (e) { fallbackCopy(text); }
@@ -1101,7 +1114,9 @@ function archOutgoing(arch, part) {
 }
 function archStop(arch, part) {
   const lead = part.lines.length ? lineClass(part.lines[0] - 1) : "";
-  const tag = part.status !== "existing" ? el("span", {class: "tag"}, `, ${PART_WORD[part.status].toLowerCase()}${part.release ? ` in ${part.release}` : ""}`) : null;
+  const tag = part.status !== "existing"
+    ? el("span", {class: "tag"}, `, ${PART_WORD[part.status].toLowerCase()}${part.release ? ` in ${part.release}` : ""}`)
+    : el("span", {class: "tag live-tag"}, part.release ? `, live since ${part.release}` : ", live (existing)");
   return el("button", {type: "button", class: `ar-stop ${part.status} ${lead} ${part.build === "you" ? "is-you" : ""}`, "data-id": part.id,
     "aria-label": `${part.name}, ${PART_WORD[part.status]}${part.build ? `, ${BUILD_WORD[part.build]}` : ""}`,
     onclick: () => openArchSheet(part.id)},
@@ -1117,7 +1132,7 @@ function archLegend() {
     el("span", {class: "k"}, el("span", {class: "ar-lg new"}), "New"),
     el("span", {class: "k"}, el("span", {class: "ar-lg changed"}), "Changed"),
     el("span", {class: "k"}, el("span", {class: "ar-lg retired"}), "Retired"),
-    el("span", {class: "k"}, el("span", {class: "ar-lg"}), "Existing"),
+    el("span", {class: "k"}, el("span", {class: "ar-lg"}), "Live (existing): already running, not changed by this build"),
     el("span", {class: "gap"}),
     el("span", {class: "k"}, el("span", {class: "ar-lg you"}), "Needs you"),
     el("span", {class: "k"}, el("span", {class: "ar-lgwire"}), "Track this build adds"),

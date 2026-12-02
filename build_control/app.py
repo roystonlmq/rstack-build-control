@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 import argparse
 import datetime
+import fnmatch
 import getpass
 import hmac
 import http.server
 import json
+import mimetypes
 import os
 import pathlib
 import re
@@ -20,6 +22,10 @@ from . import workers
 HERE = pathlib.Path(__file__).resolve().parent
 PAGE = HERE / "app.html"
 DEFAULT_PORT = 8765
+LOCAL_PREFIX = "/local/"
+LOCAL_MAX_BYTES = 50_000_000
+LOCAL_DIRS_ENV = "BUILD_CONTROL_LOCAL_DIRS"
+LOCAL_DENIED_NAMES = ("*.settings.json", "*token*", "*secret*", "*credential*", "*.pem", "*.key")
 RUNNER_FRESH_SECONDS = 15
 BY = os.environ.get("BUILD_APP_USER") or getpass.getuser()
 MAX_BODY = 262_144
@@ -608,14 +614,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not hmac.compare_digest(self.headers.get("X-Build-Token", ""), self.token):
             raise ApiError(401, "missing or wrong token: open the URL printed at launch or in the token file")
 
-    def send(self, status, body, kind="application/json"):
+    def send(self, status, body, kind="application/json", local=False):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'")
+        if local:
+            self.send_header("Content-Security-Policy", "sandbox allow-scripts allow-popups; default-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+        else:
+            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -628,8 +639,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except build_state.BuildStateError as exc:
             self.send(400, {"error": str(exc)})
 
+    def get_local(self, rest):
+        try:
+            if self.headers.get("Host") not in self.allowed_hosts():
+                raise ApiError(403, "wrong host")
+            sent_token, _, quoted_path = rest.partition("/")
+            if not hmac.compare_digest(urllib.parse.unquote(sent_token), self.token):
+                raise ApiError(401, "missing or wrong token")
+            target = resolve_local("/" + urllib.parse.unquote(quoted_path))
+            data = target.read_bytes()
+        except ApiError as exc:
+            self.send(exc.status, {"error": exc.message})
+            return
+        except OSError:
+            self.send(404, {"error": "no such file"})
+            return
+        self.send(200, data, local_content_type(target), local=True)
+
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
+        if url.path.startswith(LOCAL_PREFIX):
+            self.get_local(url.path[len(LOCAL_PREFIX):])
+            return
         if url.path == "/":
             try:
                 self.check_host()
@@ -706,6 +737,39 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if request is None:
             raise ApiError(409, f"request {request_id} started before it could be cancelled")
         return {"ok": f"request {request_id} cancelled", "request": request}
+
+
+def local_roots():
+    configured = os.environ.get(LOCAL_DIRS_ENV)
+    dirs = configured.split(os.pathsep) if configured else [str(build_state.state_dir()), os.getcwd()]
+    return [pathlib.Path(os.path.realpath(os.path.expanduser(d))) for d in dirs if d]
+
+
+def resolve_local(raw_path):
+    if "\0" in raw_path or not raw_path.startswith("/"):
+        raise ApiError(400, "not an absolute path")
+    target = pathlib.Path(os.path.realpath(raw_path))
+    for root in local_roots():
+        if target == root or root not in target.parents:
+            continue
+        parts = target.relative_to(root).parts
+        if any(part.startswith(".") for part in parts):
+            raise ApiError(403, "hidden files are not served")
+        if any(fnmatch.fnmatch(parts[-1].lower(), pattern) for pattern in LOCAL_DENIED_NAMES):
+            raise ApiError(403, "this file name is not served")
+        if not target.is_file():
+            raise ApiError(404, "no such file")
+        if target.stat().st_size > LOCAL_MAX_BYTES:
+            raise ApiError(413, "file too large")
+        return target
+    raise ApiError(403, "outside the folders this app serves")
+
+
+def local_content_type(path):
+    guessed = mimetypes.guess_type(path.name)[0] or "text/plain"
+    if guessed.startswith("text/") and "charset" not in guessed:
+        guessed += "; charset=utf-8"
+    return guessed
 
 
 def make_server(port, token, key, limits=None):
