@@ -24,6 +24,32 @@ TASKS = [
     ("announce", "launch", "Launch", "Announce the launch to subscribers", {"kind": "message", "after": ["go-live"]}),
 ]
 
+ARCHITECTURE = {
+    "baseline": "v1",
+    "zones": [{"id": "visitors", "name": "Visitors", "sub": "Where orders start"},
+              {"id": "site", "name": "Bakery site", "width": 2},
+              {"id": "partners", "name": "Partners"}],
+    "components": [
+        {"id": "browser", "zone": "visitors", "kind": "Channel", "name": "Customer browser"},
+        {"id": "menu", "zone": "site", "kind": "Page", "name": "Menu page", "status": "changed",
+         "delta": "New item descriptions", "stations": ["menu-copy", "hero-photos"]},
+        {"id": "orders", "zone": "site", "kind": "Service", "name": "Order form", "status": "new",
+         "what": "Takes pickup orders", "stations": ["order-form", "delivery-fee", "staging-check"]},
+        {"id": "mailer", "zone": "site", "kind": "Service", "name": "Confirmation mailer", "status": "new",
+         "stations": ["confirmation-email"]},
+        {"id": "payments", "zone": "partners", "kind": "Provider", "name": "Payment provider", "status": "new",
+         "stations": ["payment-stub"]},
+        {"id": "phone", "zone": "partners", "kind": "Channel", "name": "Phone orders", "status": "retired"},
+    ],
+    "connections": [
+        {"from": "browser", "to": "menu", "label": "browses"},
+        {"from": "menu", "to": "orders", "label": "orders", "status": "new", "station": "order-form"},
+        {"from": "orders", "to": "payments", "label": "charges", "status": "new", "station": "payment-stub"},
+        {"from": "orders", "to": "mailer", "label": "confirms", "status": "new", "station": "confirmation-email"},
+        {"from": "browser", "to": "phone", "label": "used to call", "status": "retired"},
+    ],
+}
+
 
 def seed():
     state.create_build(BUILD, "Bluebird Bakery online ordering", CLIENT,
@@ -39,6 +65,7 @@ def seed():
     state.attach_worker(BUILD, "payment-stub", "demo-payment-stub", BY)
     state.set_task(BUILD, "payment-stub", "failed", note="failed: the sandbox rejected the test card", by=BY)
     state.hold_task(BUILD, "staging-check", "two checks tried to drive the same staging browser", "the staging browser", by=BY)
+    state.set_architecture(BUILD, ARCHITECTURE, BY)
     folder = workers.workers_dir()
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{WORKER}.json").write_text(json.dumps({"state": "live", "status": {"state": "working", "msg": ""}}) + "\n")

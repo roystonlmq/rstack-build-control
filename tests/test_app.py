@@ -10,7 +10,7 @@ from tests.base import IsolatedHome
 TOKEN = "test-token"
 
 
-class AppTests(IsolatedHome):
+class AppCase(IsolatedHome):
     def setUp(self):
         super().setUp()
         self.server = app.make_server(0, TOKEN, b"key")
@@ -37,6 +37,8 @@ class AppTests(IsolatedHome):
         status, raw = self.call(method, path, body, **kwargs)
         return status, json.loads(raw)
 
+
+class AppTests(AppCase):
     def test_page_is_served_without_a_token(self):
         status, raw = self.call("GET", "/", token=None)
         self.assertEqual(status, 200)
@@ -84,7 +86,7 @@ class AppTests(IsolatedHome):
         self.assertEqual(body["request"]["by"], app.BY)
 
     def test_oversized_and_non_json_bodies_are_rejected(self):
-        self.assertEqual(self.json("POST", "/api/project/create", {"name": "x" * 20_000, "customer": "a"})[0], 413)
+        self.assertEqual(self.json("POST", "/api/project/create", {"name": "x" * (app.MAX_BODY + 1), "customer": "a"})[0], 413)
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
         conn.request("POST", "/api/project/create", "{}", {"Host": f"127.0.0.1:{self.port}", "X-Build-Token": TOKEN,
                                                            "Content-Type": "text/plain"})
@@ -133,6 +135,61 @@ class DemoTests(IsolatedHome):
     def test_module_entry_point_rejects_unknown_commands(self):
         from build_control import __main__ as entry
         self.assertEqual(entry.main(["nope"]), 2)
+
+
+class ArchitectureApiTests(AppCase):
+    ARCH = {"zones": [{"id": "z", "name": "Zone"}],
+            "components": [{"id": "a", "zone": "z", "kind": "Service", "name": "A", "status": "new", "stations": ["report"]},
+                           {"id": "b", "zone": "z", "kind": "Service", "name": "B"}],
+            "connections": [{"from": "a", "to": "b", "label": "calls", "status": "new", "station": "report"}]}
+
+    def setUp(self):
+        super().setUp()
+        self.build = self.seed_build()
+
+    def view(self):
+        return self.json("GET", f"/api/build?name={self.build}")[1]
+
+    def put(self, body, **kwargs):
+        return self.json("POST", "/api/project/architecture", body, **kwargs)
+
+    def test_build_view_has_no_architecture_until_one_is_set(self):
+        self.assertIsNone(self.view()["architecture"])
+
+    def test_setting_an_architecture_shows_in_the_build_view_with_live_station_state(self):
+        status, data = self.put({"build": self.build, "architecture": self.ARCH})
+        self.assertEqual(status, 200)
+        self.assertIn("architecture replaced", data["ok"])
+        arch = self.view()["architecture"]
+        self.assertEqual(arch["counts"]["new"], 1)
+        self.assertEqual(arch["components"][0]["build"], "todo")
+        state.set_task(self.build, "report", "needs-you", by="test")
+        arch = self.view()["architecture"]
+        self.assertEqual(arch["components"][0]["build"], "you")
+        self.assertTrue(arch["connections"][0]["needs_you"])
+        self.assertEqual(arch["needs_you"], 1)
+
+    def test_bad_architecture_is_refused_and_nothing_changes(self):
+        bad = {**self.ARCH, "connections": [{"from": "a", "to": "ghost", "label": "x"}]}
+        status, data = self.put({"build": self.build, "architecture": bad})
+        self.assertEqual(status, 400)
+        self.assertIn("is not a component", data["error"])
+        self.assertIsNone(self.view()["architecture"])
+
+    def test_null_architecture_clears_it(self):
+        self.put({"build": self.build, "architecture": self.ARCH})
+        self.assertEqual(self.put({"build": self.build, "architecture": None})[0], 200)
+        self.assertIsNone(self.view()["architecture"])
+
+    def test_architecture_needs_a_token_and_a_known_build(self):
+        self.assertEqual(self.call("POST", "/api/project/architecture", {"build": self.build, "architecture": self.ARCH}, token=None)[0], 401)
+        self.assertEqual(self.call("POST", "/api/project/architecture", {"architecture": self.ARCH})[0], 400)
+        self.assertEqual(self.call("POST", "/api/project/architecture", {"build": "nope", "architecture": self.ARCH})[0], 400)
+
+    def test_page_has_the_architecture_tab(self):
+        page = self.call("GET", "/", token=None)[1].decode()
+        for expected in ("Architecture", "renderArchitecture", "No architecture drawn for this project yet", "arch-set"):
+            self.assertIn(expected, page)
 
 
 if __name__ == "__main__":

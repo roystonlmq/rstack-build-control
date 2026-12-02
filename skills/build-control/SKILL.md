@@ -54,11 +54,27 @@ A worker is anything that does a station's work. Link one in the app with "Attac
 
 To let the app start and resume workers, set `BUILD_CONTROL_LAUNCH` and `BUILD_CONTROL_AWAIT` to command templates (see the README). To use another worker system, point `BUILD_CONTROL_BACKEND` at a module that exposes a backend; `examples/herdr_backend.py` is one.
 
+## Draw the architecture
+
+Give a build a map of the system it changes, drawn on the app's Architecture tab:
+
+```
+python3 -m build_control state arch-zone <build> <zone> --name "<name>" --column 2 --width 2
+python3 -m build_control state arch-part <build> <part> --zone <zone> --kind Service --name "<name>" --status new --stations <task>,<task>
+python3 -m build_control state arch-link <build> <from> <to> --label "<what flows>" --status new --station <task>
+```
+
+- Status is `new`, `changed`, `retired` or `existing`. Mark a part or connection `existing` unless this build adds, changes or retires it.
+- `--stations` names the tasks that build a part. The tab numbers them by phase in the line's colour and shows Needs you from their live status, so never copy a station state into the architecture.
+- `arch-part` and `arch-link` change only the fields passed. `arch-set --file <json>` replaces the whole map, `arch-show` prints it, and `arch-rm`, `arch-unlink`, `arch-rm-zone`, `arch-clear` remove. The JSON shape is in the README.
+
 ## Start the app
 
 ```
 python3 -m build_control serve
 ```
+
+To restart it, stop the `serve` process and run it again. The token in the build-control home is reused, so open browser tabs keep working.
 
 It binds to `127.0.0.1` only, prints a URL with a token, and starts the runner that acts on button presses. Open the printed URL. Pass `--no-runner` to serve the page only. `python3 -m build_control demo` seeds a fictional example project to look at first.
 

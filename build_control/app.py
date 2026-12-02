@@ -22,7 +22,7 @@ PAGE = HERE / "app.html"
 DEFAULT_PORT = 8765
 RUNNER_FRESH_SECONDS = 15
 BY = os.environ.get("BUILD_APP_USER") or getpass.getuser()
-MAX_BODY = 16_384
+MAX_BODY = 262_144
 NAME_LIMIT = 120
 GOAL_LIMIT = 2_000
 TASK_LIMIT = 200
@@ -267,7 +267,7 @@ def build_view(name, limits=None):
     health = healths[name] = worker_health(state)
     return {"state": state, "actions": build_state.available_actions(state, stalled_of(health)), "queued": queued,
             "explain": build_state.explain_all(state, stalled_of(health), queued),
-            "modes": modes, "workers": health, "status": project_status(state), "runner": runner_status(),
+            "architecture": build_state.architecture_view(state), "modes": modes, "workers": health, "status": project_status(state), "runner": runner_status(),
             "limits": limits, "slots": slot_count(healths, limits), "lanes": now_next(states, healths, order, name)}
 
 
@@ -491,6 +491,13 @@ def delete_project_task(data):
     return {"ok": message, "trash": entry}
 
 
+def set_project_architecture(data):
+    build = text_field(data, "build", NAME_LIMIT, required=True)
+    if data.get("architecture") is None:
+        return {"ok": build_state.clear_architecture(build, BY)}
+    return {"ok": build_state.set_architecture(build, data["architecture"], BY)}
+
+
 def delete_project(data):
     build = text_field(data, "build", 64, required=True)
     message, entry = build_state.delete_build(build, BY)
@@ -667,7 +674,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         routes = {"/api/request": self.post_request, "/api/cancel": self.post_cancel,
                   "/api/project/create": create_project, "/api/project/edit": edit_project,
-                  "/api/project/archive": archive_project, "/api/project/delete": delete_project,
+                  "/api/project/archive": archive_project,
+                  "/api/project/architecture": set_project_architecture, "/api/project/delete": delete_project,
                   "/api/task/add": add_project_task, "/api/task/edit": edit_project_task,
                   "/api/task/delete": delete_project_task, "/api/task/comment": comment_task,
                   "/api/task/attach": attach_task, "/api/trash/restore": restore_entry}
