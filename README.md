@@ -57,6 +57,24 @@ A hold stops a station for a reason that isn't another station, such as a shared
 
 `--customer` is the client key a build serves, or `infra` for internal work. A build serves one client, so two clients never share a worker's context.
 
+## Architecture tab
+
+A build can carry a map of the system it changes, drawn on the app's Architecture tab as a network of zones, components and connections. Each component names the stations that build it, so its disc shows their live status and line colour.
+
+```
+python3 -m build_control state arch-zone my-build site --name "Web site" --width 2
+python3 -m build_control state arch-part my-build orders --zone site --kind Service --name "Order form" --status new --stations design
+python3 -m build_control state arch-link my-build menu orders --label "orders" --status new --station design
+python3 -m build_control state arch-set my-build --file architecture.json
+python3 -m build_control state arch-show my-build
+```
+
+- Status is `new`, `changed`, `retired` or `existing` (the default). Mark a part `existing` unless this build adds, changes or retires it.
+- `arch-part` and `arch-link` change only the fields you pass. `arch-rm`, `arch-unlink`, `arch-rm-zone` and `arch-clear` remove.
+- A write that names an unknown zone, component or station is refused and leaves the file unchanged. Deleting a station removes it from the architecture.
+- JSON shape: `{"baseline", "sources": [...], "zones": [{"id", "name", "sub", "column", "row", "span", "width"}], "components": [{"id", "zone", "kind", "name", "status", "what", "delta", "assumed", "release", "src", "stations"}], "connections": [{"from", "to", "label", "status", "station", "release"}]}`. Zones default to one column each, in order. `width` 2 gives a zone two columns of parts.
+- The app serves it as `architecture` in `GET /api/build` and replaces it with `POST /api/project/architecture {"build", "architecture"}` (`null` clears it).
+
 ## Workers
 
 A worker is whatever does a station's work. The default backend reads plain files in the workers directory, so any agent or script can be a worker:

@@ -363,6 +363,102 @@ dialog::backdrop{background:var(--overlay)}
   @keyframes sheetin{from{transform:translateY(40px);opacity:0}}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+.ar-bar{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);font-size:var(--fs-md);color:var(--soft);margin:0 0 var(--sp-3)}
+.ar-bar b{color:var(--ink);font-weight:var(--fw-heavy)}
+.ar-legend{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);align-items:center;padding:var(--sp-3) 0;border-top:var(--line-hair) solid var(--faint);border-bottom:var(--line-hair) solid var(--faint);font-size:var(--fs-sm);color:var(--soft);margin-bottom:var(--sp-5)}
+.ar-legend .k{display:inline-flex;align-items:center;gap:var(--sp-2);color:var(--ink);font-weight:var(--fw-label)}
+.ar-legend .gap{flex-basis:var(--sp-4)}
+.ar-grid{position:relative;display:grid;gap:var(--sp-7) 64px;padding:var(--sp-3) 0 var(--sp-6)}
+.ar-grid>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}
+.ar-grid>svg.labels{z-index:4}
+.ar-zone{position:relative;z-index:2;min-width:0;align-self:start}
+.ar-zone header{border-top:var(--line-heavy) solid var(--ink);padding-top:var(--sp-2);margin-bottom:var(--sp-3);background:var(--bg)}
+.ar-zone h2{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-heavy)}
+.ar-zone header small{display:block;font-size:var(--fs-sm);color:var(--soft)}
+.ar-stops{display:grid;gap:var(--sp-5)}
+.ar-zone.wide .ar-stops{grid-template-columns:1fr 1fr;column-gap:64px;grid-auto-flow:row dense}
+.ar-stop{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:32px 1fr;align-items:start;min-width:0;position:relative}
+.ar-stop:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.ar-stop .body{background:var(--bg);padding:0 4px 2px 2px;min-width:0;justify-self:start}
+.ar-stop .nm{display:block;font-weight:var(--fw-label);color:var(--soft);line-height:1.25;overflow-wrap:anywhere}
+.ar-stop .kd{display:block;font-size:var(--fs-xs);color:var(--soft)}
+.ar-stop .sds{margin-top:4px}
+.ar-stop .dot{position:relative;width:var(--dot);height:var(--dot);margin:1px 0 0 4px;border-radius:50%;background:var(--bg);border:3px solid var(--faint);z-index:3}
+.ar-stop.new .dot{background:var(--line);border:var(--dot-ring) solid var(--ink);width:26px;height:26px;margin:-1px 0 0 2px}
+.ar-stop.changed .dot{border:6px solid var(--line);width:26px;height:26px;margin:-1px 0 0 2px}
+.ar-stop.new .nm,.ar-stop.changed .nm{color:var(--ink);font-weight:var(--fw-heavy)}
+.ar-stop.retired .dot{border:3px dashed var(--soft)}
+.ar-stop.retired .dot::after{content:"";position:absolute;left:50%;top:-6px;bottom:-6px;width:3px;margin-left:-1.5px;background:var(--fail);transform:rotate(45deg)}
+.ar-stop.retired .nm{text-decoration:line-through;text-decoration-thickness:2px}
+.ar-stop.is-you .dot{box-shadow:0 0 0 4px var(--you),0 0 0 6px var(--ink)}
+.ar-stop:hover .nm,.ar-stop:focus-visible .nm{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.ar-stop.retired:hover .nm{text-decoration:line-through underline}
+.ar-stop .tag{font-size:var(--fs-xs);font-weight:var(--fw-strong);color:var(--ink)}
+.ar-conns{display:none}
+.ar-wire{fill:none;stroke-linecap:round;transition:opacity .15s}
+.ar-wire.existing{stroke:var(--faint);stroke-width:2}
+.ar-wire.new{stroke:var(--line,var(--ink));stroke-width:6}
+.ar-wire.changed{stroke:var(--line,var(--ink));stroke-width:6;stroke-dasharray:1 10}
+.ar-wire.retired{stroke:var(--soft);stroke-width:2;stroke-dasharray:5 6}
+.ar-wire.you{stroke-dasharray:12 8}
+.ar-wlabel{font:var(--fw-strong) 11.5px var(--font);fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+.ar-grid.focus .ar-wire:not(.hot),.ar-grid.focus .ar-wlabel:not(.hot){opacity:.12}
+.ar-grid.focus .ar-stop:not(.hot){opacity:.35}
+.ar-lg{display:inline-block;width:16px;height:16px;border-radius:50%;border:3px solid var(--faint);vertical-align:middle;position:relative}
+.ar-lg.new{background:var(--line-1);border:3.5px solid var(--ink)}
+.ar-lg.changed{border:5px solid var(--line-1)}
+.ar-lg.retired{border:2.5px dashed var(--soft)}
+.ar-lg.you{box-shadow:0 0 0 3px var(--you),0 0 0 5px var(--ink);margin:0 4px}
+.ar-lgwire{display:inline-block;width:30px;height:6px;border-radius:3px;background:var(--line-1);vertical-align:middle}
+.ar-lgwire.existing{height:2.5px;background:var(--faint)}
+.ar-pill{display:inline-flex;align-items:center;gap:4px;padding:1px 9px 0;border:var(--line-rule) solid var(--ink);border-radius:var(--radius-pill);font-size:var(--fs-xs);font-weight:var(--fw-strong);line-height:18px;white-space:nowrap}
+.ar-pill.new{background:var(--ink);color:var(--on-ink)}
+.ar-pill.retired{border-style:dashed;color:var(--soft);border-color:var(--soft)}
+.ar-pill.existing,.ar-pill.todo,.ar-pill.skipped{border-color:var(--faint);color:var(--soft)}
+.ar-pill.you{background:var(--you);color:var(--you-ink);border-color:var(--ink)}
+.ar-pill.built{border-color:var(--ok);color:var(--ok)}
+.ar-pill.running{border-color:var(--stall);color:var(--stall)}
+.ar-pill.failed,.ar-pill.blocked{border-color:var(--fail);color:var(--fail)}
+.ar-sd{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--line);color:var(--on-line);font-size:11px;font-weight:var(--fw-heavy);line-height:1;flex:none;position:relative}
+.ar-sd.you{box-shadow:0 0 0 3px var(--you),0 0 0 5px var(--ink)}
+.ar-sd.todo{background:var(--bg);color:var(--line);box-shadow:inset 0 0 0 2.5px var(--line)}
+.ar-sd.you.todo{box-shadow:inset 0 0 0 2.5px var(--line),0 0 0 3px var(--you),0 0 0 5px var(--ink)}
+.sds{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle}
+.ar-scrim{position:fixed;inset:0;background:var(--overlay);z-index:40}
+.ar-sheet{position:fixed;top:0;right:0;bottom:0;width:380px;max-width:100%;background:var(--bg);border-left:var(--line-heavy) solid var(--ink);z-index:50;overflow-y:auto;padding:var(--sp-5) var(--sp-5) var(--sp-7)}
+.ar-sheet .x{all:unset;cursor:pointer;position:absolute;top:var(--sp-4);right:var(--sp-4);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:var(--line-rule) solid var(--ink);font-weight:var(--fw-heavy)}
+.ar-sheet .x:focus-visible{outline:3px solid var(--line-1)}
+.ar-sheet small{display:block;color:var(--soft);font-size:var(--fs-sm);font-weight:var(--fw-label)}
+.ar-sheet h2{margin:var(--sp-1) 48px var(--sp-3) 0;font-size:var(--fs-xl);font-weight:var(--fw-heavy);line-height:var(--lh-tight);overflow-wrap:anywhere}
+.ar-sheet .pills{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-4)}
+.ar-sheet p{margin:0 0 var(--sp-3);max-width:60ch}
+.ar-sheet .delta{font-weight:var(--fw-label);border-left:4px solid var(--ink);padding-left:var(--sp-3)}
+.ar-sheet h3{font-size:var(--fs-md);font-weight:var(--fw-heavy);margin:var(--sp-5) 0 var(--sp-2);padding-top:var(--sp-3);border-top:var(--line-rule) solid var(--ink)}
+.ar-sheet ul{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-3)}
+.ar-sheet li{display:grid;grid-template-columns:24px 1fr;gap:var(--sp-2);font-size:var(--fs-md)}
+.ar-sheet li b{font-weight:var(--fw-strong)}
+.ar-sheet li .n{display:block;color:var(--soft);font-size:var(--fs-sm)}
+.ar-sheet .conn li{grid-template-columns:1fr}
+.ar-sheet .src{font-size:var(--fs-sm);color:var(--soft);overflow-wrap:anywhere}
+.ar-assumed{background:var(--you-wash);border:var(--line-rule) solid var(--you);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);font-weight:var(--fw-label)}
+.ar-foot{margin-top:var(--sp-7);padding-top:var(--sp-3);border-top:var(--line-hair) solid var(--faint);font-size:var(--fs-sm);color:var(--soft);max-width:110ch}
+.ar-foot p{margin:0 0 var(--sp-2)}
+.ar-empty{border:var(--line-rule) dashed var(--faint);padding:var(--sp-5);max-width:70ch}
+.ar-empty h2{margin:0 0 var(--sp-2);font-size:var(--fs-lg)}
+.ar-empty pre{white-space:pre-wrap;margin:var(--sp-3) 0 0;padding:var(--sp-3);background:var(--surface-alt);overflow-x:auto;font-size:var(--fs-sm)}
+@media (max-width:720px){
+  .ar-grid{grid-template-columns:1fr !important;gap:var(--sp-6)}
+  .ar-grid>svg{display:none}
+  .ar-zone{grid-column:auto !important;grid-row:auto !important}
+  .ar-zone.wide .ar-stops{grid-template-columns:1fr}
+  .ar-stops{gap:var(--sp-4);position:relative}
+  .ar-stops::before{content:"";position:absolute;left:14px;top:8px;bottom:8px;width:4px;background:var(--rail);border-radius:2px}
+  .ar-conns{display:grid;gap:3px;margin-top:5px;font-size:var(--fs-sm)}
+  .ar-conns span{display:block;color:var(--soft);padding-left:8px;border-left:3px solid var(--faint)}
+  .ar-conns span.b{color:var(--ink);font-weight:var(--fw-label);border-left:5px solid var(--line,var(--ink))}
+  .ar-conns span.retired{text-decoration:line-through}
+  .ar-sheet{top:auto;left:0;width:100%;max-height:82vh;border-left:0;border-top:var(--line-heavy) solid var(--ink);border-radius:14px 14px 0 0}
+}
 </style>
 </head>
 <body>
@@ -410,7 +506,7 @@ const store = {
   sget(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
   sset(k, v) { try { sessionStorage.setItem(k, v); } catch {} },
 };
-const ui = {token: "", ws: null, view: null, route: {name: "home"}, mode: store.get(MODE_KEY) === "list" ? "list" : "map",
+const ui = {token: "", ws: null, view: null, route: {name: "home"}, mode: ["list", "arch"].includes(store.get(MODE_KEY)) ? store.get(MODE_KEY) : "map",
   editing: false, drafts: {}, lastStates: {}, viewKey: "", wsKey: "", stripKey: "", showArchived: false, error: "",
   expanded: {}, focus: null, jump: -1};
 
@@ -986,6 +1082,193 @@ function renderList(host) {
   host.append(list);
 }
 
+const PART_WORD = {new: "New", changed: "Changed", retired: "Retired", existing: "Existing"};
+const BUILD_WORD = {built: "Built", skipped: "Skipped", you: "Needs you", running: "In progress", todo: "Not started", failed: "Failed", blocked: "Blocked"};
+const phoneQuery = window.matchMedia("(max-width: 720px)");
+
+function archDisc(station) {
+  const state = station.state;
+  return el("span", {class: `ar-sd ${lineClass(station.line - 1)} ${state === "you" ? "you" : ""} ${["built", "skipped"].includes(state) ? "" : "todo"}`,
+    title: `Line ${station.line}: ${station.title} (${BUILD_WORD[state]})`}, station.line);
+}
+function archLinks(arch, id) {
+  return arch.connections.filter(c => c.from === id || c.to === id);
+}
+function archPartName(arch, id) { return arch.components.find(c => c.id === id).name; }
+function archOutgoing(arch, part) {
+  return arch.connections.filter(c => c.from === part.id).map(c =>
+    el("span", {class: `${c.status === "existing" ? "" : "b"} ${c.status} ${c.line ? lineClass(c.line - 1) : ""}`}, `${c.label}: ${archPartName(arch, c.to)}`));
+}
+function archStop(arch, part) {
+  const lead = part.lines.length ? lineClass(part.lines[0] - 1) : "";
+  const tag = part.status !== "existing" ? el("span", {class: "tag"}, `, ${PART_WORD[part.status].toLowerCase()}${part.release ? ` in ${part.release}` : ""}`) : null;
+  return el("button", {type: "button", class: `ar-stop ${part.status} ${lead} ${part.build === "you" ? "is-you" : ""}`, "data-id": part.id,
+    "aria-label": `${part.name}, ${PART_WORD[part.status]}${part.build ? `, ${BUILD_WORD[part.build]}` : ""}`,
+    onclick: () => openArchSheet(part.id)},
+    el("span", {class: "dot"}),
+    el("span", {class: "body"},
+      el("span", {class: "nm"}, part.name),
+      el("span", {class: "kd"}, part.kind, tag),
+      part.station_list.length ? el("span", {class: "sds"}, part.station_list.map(archDisc)) : null,
+      el("span", {class: "ar-conns"}, archOutgoing(arch, part))));
+}
+function archLegend() {
+  return el("div", {class: "ar-legend"},
+    el("span", {class: "k"}, el("span", {class: "ar-lg new"}), "New"),
+    el("span", {class: "k"}, el("span", {class: "ar-lg changed"}), "Changed"),
+    el("span", {class: "k"}, el("span", {class: "ar-lg retired"}), "Retired"),
+    el("span", {class: "k"}, el("span", {class: "ar-lg"}), "Existing"),
+    el("span", {class: "gap"}),
+    el("span", {class: "k"}, el("span", {class: "ar-lg you"}), "Needs you"),
+    el("span", {class: "k"}, el("span", {class: "ar-lgwire"}), "Track this build adds"),
+    el("span", {class: "k"}, el("span", {class: "ar-lgwire existing"}), "Track already there"),
+    el("span", {}, "Numbered discs are the stations that build a part, in their line colour."));
+}
+function archTally(counts) {
+  return el("div", {class: "ar-bar"},
+    el("span", {}, el("b", {}, counts.new), " new"), el("span", {}, el("b", {}, counts.changed), " changed"),
+    el("span", {}, el("b", {}, counts.retired), " retired"), el("span", {}, el("b", {}, counts.existing), " existing"),
+    el("span", {}, el("b", {}, counts.connections), " new or changed connections"));
+}
+function archEmpty(build) {
+  return el("div", {class: "ar-empty"}, el("h2", {}, "No architecture drawn for this project yet"),
+    el("p", {}, "Describe the system as zones, components and connections, and this tab draws it with the stations that build each part."),
+    el("p", {}, "Add one from a terminal, or ask an agent to fill it in:"),
+    el("pre", {}, `python3 build_control/state.py arch-set ${build} --file architecture.json\nbuild_state.py arch-zone | arch-part | arch-link ${build} ...`),
+    el("p", {class: "soft"}, "The build-control skill lists every arch command and the JSON shape."));
+}
+function archGridTemplate(zones) {
+  const widths = {};
+  for (const z of zones) widths[z.column] = Math.max(widths[z.column] || 1, z.width);
+  const last = Math.max(...zones.map(z => z.column));
+  return Array.from({length: last}, (_, i) => `minmax(0,${widths[i + 1] || 1}fr)`).join(" ");
+}
+function renderArchitecture(host) {
+  const arch = ui.view.architecture;
+  if (!arch) { host.append(el("div", {}, archEmpty(ui.view.state.build))); return; }
+  const grid = el("div", {class: "ar-grid"});
+  grid.style.gridTemplateColumns = archGridTemplate(arch.zones);
+  const wires = svg("svg", {"aria-hidden": "true"});
+  const labels = svg("svg", {"aria-hidden": "true", class: "labels"});
+  grid.append(wires, labels);
+  for (const z of arch.zones) {
+    const zone = el("div", {class: `ar-zone${z.width > 1 ? " wide" : ""}`, "data-zone": z.id},
+      el("header", {}, el("h2", {}, z.name), z.sub ? el("small", {}, z.sub) : null),
+      el("div", {class: "ar-stops"}, arch.components.filter(c => c.zone === z.id).map(c => archStop(arch, c))));
+    zone.style.gridColumn = z.column;
+    zone.style.gridRow = `${z.row} / span ${z.span}`;
+    grid.append(zone);
+  }
+  host.append(archTally(arch.counts), archLegend(), grid, el("div", {class: "ar-foot"},
+    el("p", {}, "Station states come from the build chart, so discs and Needs you follow the stations."),
+    arch.baseline ? el("p", {}, `Baseline: ${arch.baseline}.`) : null,
+    arch.sources.length ? el("p", {}, `Sources: ${arch.sources.join("; ")}.`) : null));
+  drawArchitecture(arch, grid, wires, labels);
+  wireArchFocus(grid);
+  syncArchSheet(arch);
+}
+function drawArchitecture(arch, grid, wires, labels) {
+  if (phoneQuery.matches) return;
+  const box = grid.getBoundingClientRect();
+  const rel = (node) => { const r = node.getBoundingClientRect(); return {left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height}; };
+  const at = id => {
+    const stop = grid.querySelector(`.ar-stop[data-id="${id}"]`);
+    const body = rel(stop.querySelector(".nm"));
+    const dot = rel(stop.querySelector(".dot"));
+    return {dot, box: {left: dot.left, top: dot.top, width: body.left + body.width - dot.left + 8, height: dot.height}};
+  };
+  const blocked = [...grid.querySelectorAll(".ar-stop .body, .ar-zone header")].map(rel);
+  const order = {existing: 0, retired: 1, changed: 2, new: 3};
+  for (const c of [...arch.connections].sort((a, b) => order[a.status] - order[b.status])) {
+    const path = svg("path", {d: archEdgePath(at(c.from), at(c.to)),
+      class: `ar-wire ${c.status} ${c.line ? lineClass(c.line - 1) : ""} ${c.needs_you ? "you" : ""}`, "data-from": c.from, "data-to": c.to});
+    wires.append(path);
+    if (c.status !== "existing") archPlaceLabel(labels, path, c, blocked);
+  }
+}
+function archEdgePath(A, B) {
+  const ay = A.dot.top + A.dot.height / 2, by = B.dot.top + B.dot.height / 2;
+  const acx = A.dot.left + A.dot.width / 2, bcx = B.dot.left + B.dot.width / 2;
+  if (Math.abs(bcx - acx) > 60) {
+    const right = bcx > acx;
+    let sx = right ? A.box.left + A.box.width : A.dot.left;
+    let tx = right ? B.dot.left : B.box.left + B.box.width;
+    if (right && sx > tx - 20) sx = A.dot.left + A.dot.width;
+    if (!right && tx > sx - 20) tx = B.dot.left + B.dot.width;
+    const k = Math.max(30, Math.abs(tx - sx) / 2);
+    const s = right ? 1 : -1;
+    return `M${sx},${ay} C${sx + s * k},${ay} ${tx - s * k},${by} ${tx},${by}`;
+  }
+  const gx = Math.min(A.dot.left, B.dot.left) - 16 - Math.min(40, Math.abs(by - ay) / 8);
+  return `M${A.dot.left},${ay} C${gx},${ay} ${gx},${by} ${B.dot.left},${by}`;
+}
+function archPlaceLabel(layer, path, c, blocked) {
+  const len = path.getTotalLength();
+  const t = svg("text", {"text-anchor": "middle", class: "ar-wlabel", "data-from": c.from, "data-to": c.to});
+  t.textContent = c.label;
+  layer.append(t);
+  const hits = b => blocked.some(o => b.x < o.left + o.width && b.x + b.width > o.left && b.y < o.top + o.height && b.y + b.height > o.top);
+  for (const f of [0.5, 0.35, 0.65, 0.22, 0.78]) {
+    const p = path.getPointAtLength(len * f);
+    t.setAttribute("x", p.x);
+    t.setAttribute("y", p.y + 4);
+    const b = t.getBBox();
+    if (!hits(b)) { blocked.push({left: b.x - 2, top: b.y - 1, width: b.width + 4, height: b.height + 2}); return; }
+  }
+  t.remove();
+}
+function wireArchFocus(grid) {
+  const focus = id => {
+    grid.classList.toggle("focus", Boolean(id));
+    grid.querySelectorAll(".hot").forEach(n => n.classList.remove("hot"));
+    if (!id) return;
+    const near = new Set([id]);
+    grid.querySelectorAll(`svg [data-from="${id}"],svg [data-to="${id}"]`).forEach(n => { n.classList.add("hot"); near.add(n.dataset.from); near.add(n.dataset.to); });
+    near.forEach(n => grid.querySelector(`.ar-stop[data-id="${n}"]`).classList.add("hot"));
+  };
+  grid.querySelectorAll(".ar-stop").forEach(s => {
+    s.addEventListener("mouseenter", () => !phoneQuery.matches && focus(s.dataset.id));
+    s.addEventListener("mouseleave", () => focus(null));
+    s.addEventListener("focus", () => !phoneQuery.matches && focus(s.dataset.id));
+    s.addEventListener("blur", () => focus(null));
+  });
+}
+function archPill(word, label) { return el("span", {class: `ar-pill ${word}`}, label); }
+function closeArchSheet() {
+  const was = ui.archOpen;
+  ui.archOpen = null;
+  document.querySelectorAll(".ar-sheet,.ar-scrim").forEach(n => n.remove());
+  if (was) document.querySelector(`.ar-stop[data-id="${was}"]`)?.focus();
+}
+function openArchSheet(id) { ui.archOpen = id; syncArchSheet(ui.view.architecture, true); }
+function syncArchSheet(arch, focusClose) {
+  document.querySelectorAll(".ar-sheet,.ar-scrim").forEach(n => n.remove());
+  const part = ui.archOpen && arch.components.find(c => c.id === ui.archOpen);
+  if (!part) { ui.archOpen = null; return; }
+  const zone = arch.zones.find(z => z.id === part.zone);
+  const links = archLinks(arch, part.id).map(c => {
+    const out = c.from === part.id;
+    const other = archPartName(arch, out ? c.to : c.from);
+    return el("li", {}, el("span", {}, el("b", {}, out ? `${c.label} ${other}` : `${other} ${c.label}`), " ", c.status !== "existing" ? archPill(c.status, PART_WORD[c.status]) : null));
+  });
+  const sheet = el("aside", {class: "ar-sheet", role: "dialog", "aria-modal": "true", "aria-label": part.name},
+    el("button", {type: "button", class: "x", "aria-label": "Close", onclick: closeArchSheet}, "✕"),
+    el("small", {}, `${part.kind} in ${zone.name}`), el("h2", {}, part.name),
+    el("div", {class: "pills"}, archPill(part.status, PART_WORD[part.status]),
+      part.build ? archPill(part.build, BUILD_WORD[part.build]) : null,
+      part.release ? archPill("existing", `Live since ${part.release}`) : null),
+    part.what ? el("p", {}, part.what) : null,
+    part.delta ? el("p", {class: "delta"}, part.delta) : null,
+    part.assumed ? el("p", {class: "ar-assumed"}, part.assumed) : null,
+    part.station_list.length ? [el("h3", {}, "Stations that build it"),
+      el("ul", {}, part.station_list.map(s => el("li", {}, archDisc(s), el("span", {}, el("b", {}, s.title),
+        el("span", {class: "n"}, `${BUILD_WORD[s.state]}.${s.note ? ` ${firstSentence(s.note, 150)}` : ""}`)))))] : null,
+    el("h3", {}, "Connections"), el("ul", {class: "conn"}, links),
+    el("h3", {}, "Source"), el("p", {class: "src"}, part.src || "Build chart"));
+  document.body.append(el("div", {class: "ar-scrim", onclick: closeArchSheet}), sheet);
+  if (focusClose) sheet.querySelector(".x").focus();
+}
+
 function projectLine(p, current) {
   const built = (p.counts.done || 0) + (p.counts.skipped || 0);
   const track = el("span", {class: "track", "aria-label": `${built} of ${p.total} built`});
@@ -1051,7 +1334,8 @@ function renderProject() {
     el("div", {class: "toolbar"},
       el("span", {class: "seg", role: "group", "aria-label": "View"},
         el("button", {type: "button", "aria-pressed": String(ui.mode === "map"), onclick: () => setMode("map")}, "Map"),
-        el("button", {type: "button", "aria-pressed": String(ui.mode === "list"), onclick: () => setMode("list")}, "List")),
+        el("button", {type: "button", "aria-pressed": String(ui.mode === "list"), onclick: () => setMode("list")}, "List"),
+        el("button", {type: "button", "aria-pressed": String(ui.mode === "arch"), onclick: () => setMode("arch")}, "Architecture")),
       el("button", {class: "btn pri", type: "button", disabled: s.archived, onclick: () => go(`#/p/${encodeURIComponent(s.build)}/new`)}, "Add station"),
       el("button", {class: "btn", type: "button", disabled: !jumps, onclick: jumpToRunning, title: "Scroll to the next running or stalled station"},
         el("span", {class: "gl run", "aria-hidden": "true"}), jumps ? `Jump to running (${jumps})` : "Nothing running"),
@@ -1061,11 +1345,12 @@ function renderProject() {
       el("button", {class: "btn quiet", type: "button", onclick: toggleArchive}, s.archived ? "Restore project" : "Archive"),
       el("button", {class: "btn danger", type: "button", onclick: deleteProject}, "Delete project")),
     body);
-  if (ui.mode === "map") renderMap(body); else renderList(body);
+  document.querySelectorAll(".ar-sheet,.ar-scrim").forEach(n => n.remove());
+  if (ui.mode === "map") renderMap(body); else if (ui.mode === "arch") renderArchitecture(body); else renderList(body);
   window.scrollTo(0, scroll);
   applyFocus();
 }
-function setMode(mode) { ui.mode = mode; store.set(MODE_KEY, mode); renderAll(); }
+function setMode(mode) { ui.archOpen = null; ui.mode = mode; store.set(MODE_KEY, mode); renderAll(); }
 
 function latestRequest(taskId) {
   const reqs = (ui.view.state.requests || []).filter(r => r.task === taskId);
@@ -1564,10 +1849,13 @@ async function route() {
 
 $("newproject").addEventListener("click", openNewProject);
 $("theme").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("dlg").open && !$("panel").hidden) closePanel(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && ui.archOpen) closeArchSheet();
+  else if (e.key === "Escape" && !$("dlg").open && !$("panel").hidden) closePanel();
+});
 window.addEventListener("hashchange", route);
 let resizeTimer = 0;
-window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { setNetHeight(); if (ui.route.name === "project" && ui.mode === "map") renderProject(); }, 120); });
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { setNetHeight(); if (ui.route.name === "project" && ui.mode !== "list") renderProject(); }, 120); });
 document.fonts?.ready.then(() => { if (ui.view) renderProject(); });
 
 (async () => {

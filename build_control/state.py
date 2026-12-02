@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import contextlib
+import copy
 import datetime
 import fcntl
 import json
@@ -126,6 +127,8 @@ def read_state(path, build):
     for task in state["tasks"]:
         if not isinstance(task, dict) or any(not isinstance(task.get(key), str) for key in TASK_KEYS):
             raise BuildStateError(f"build file {path} has a task missing one of {', '.join(TASK_KEYS)}")
+    if "architecture" in state and not isinstance(state["architecture"], dict):
+        raise BuildStateError(f"build file {path} has an architecture that is not an object")
     requests = state.get("requests", [])
     if not isinstance(requests, list) or any(not valid_request(r) for r in requests):
         raise BuildStateError(f"build file {path} has a request missing one of {', '.join(REQUEST_KEYS)} or task")
@@ -457,6 +460,7 @@ def delete_task(build, task_id, by=None):
         write_envelope(name, {"kind": "task", "build": build, "deleted_at": at, "by": by, "task": task,
                               "phase": phase, "refs": refs, "fail_refs": fail_refs})
         state["tasks"].remove(task)
+        arch_prune_station(state, task_id)
         for other in state["tasks"]:
             if task_id in other.get("after", []):
                 other["after"] = [ref for ref in other["after"] if ref != task_id]
@@ -1330,6 +1334,388 @@ def cmd_link(args):
     return mutate(args.build, change)
 
 
+ARCH_PART_STATUSES = ("new", "changed", "retired", "existing")
+ARCH_STATION_WORDS = {"done": "built", "skipped": "skipped", "needs-you": "you", "running": "running", "failed": "failed",
+                 "blocked": "blocked", "not-started": "todo"}
+ARCH_URGENCY = ("you", "failed", "blocked", "running", "todo", "built", "skipped")
+ARCH_MAX_ZONES = 12
+ARCH_MAX_PARTS = 80
+ARCH_MAX_CONNECTIONS = 200
+ARCH_MAX_SOURCES = 12
+ARCH_NAME_LIMIT = 120
+ARCH_SHORT_LIMIT = 200
+ARCH_LONG_LIMIT = 1_200
+ARCH_NOTE_LIMIT = 400
+ARCH_PART_TEXT = {"name": ARCH_NAME_LIMIT, "kind": 60, "what": ARCH_LONG_LIMIT, "delta": ARCH_LONG_LIMIT, "assumed": ARCH_LONG_LIMIT,
+             "release": 40, "src": ARCH_SHORT_LIMIT}
+ARCH_CONNECTION_TEXT = {"label": 60, "release": 40}
+ARCH_PART_FIELDS = ("id", "zone", "status", "stations", *ARCH_PART_TEXT)
+ARCH_CONNECTION_FIELDS = ("from", "to", "status", "station", *ARCH_CONNECTION_TEXT)
+ARCH_ZONE_FIELDS = ("id", "name", "sub", "column", "row", "span", "width")
+ARCH_TOP_FIELDS = ("baseline", "sources", "zones", "components", "connections")
+
+
+def arch_fail(message):
+    raise BuildStateError(message)
+
+
+def arch_text(name, value, limit, required=False):
+    if value is None:
+        value = ""
+    if not isinstance(value, str):
+        arch_fail(f"{name} must be text")
+    value = value.strip()
+    if required and not value:
+        arch_fail(f"{name} is required")
+    if len(value) > limit:
+        arch_fail(f"{name} is longer than {limit} characters")
+    return value
+
+
+def arch_identifier(kind, value):
+    if not isinstance(value, str) or not ID_PATTERN.fullmatch(value):
+        arch_fail(f"bad {kind} id {value!r}: use 1 to 64 of a-z 0-9 -, starting with a letter or digit")
+    return value
+
+
+def arch_whole(name, value, low, high, default):
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        arch_fail(f"{name} must be a whole number from {low} to {high}")
+    return value
+
+
+def arch_objects(name, value):
+    if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
+        arch_fail(f"{name} must be a list of objects")
+    return value
+
+
+def arch_unknown_keys(name, item, allowed):
+    extra = sorted(set(item) - set(allowed))
+    if extra:
+        arch_fail(f"{name} has unknown field {', '.join(extra)}: use {', '.join(allowed)}")
+
+
+def arch_station_list(state, name, value):
+    if value is None:
+        return []
+    if not isinstance(value, list) or any(not isinstance(v, str) for v in value):
+        arch_fail(f"{name} stations must be a list of task ids")
+    known = {task["id"] for task in state["tasks"]}
+    missing = [v for v in value if v not in known]
+    if missing:
+        arch_fail(f"{name} names unknown station {', '.join(missing)}: pick tasks in build {state['build']!r}")
+    return list(dict.fromkeys(value))
+
+
+def arch_zone_of(raw, position):
+    arch_unknown_keys("zone", raw, ARCH_ZONE_FIELDS)
+    zone = {"id": arch_identifier("zone", raw.get("id")), "name": arch_text("zone name", raw.get("name"), ARCH_NAME_LIMIT, True)}
+    sub = arch_text("zone sub", raw.get("sub"), ARCH_SHORT_LIMIT)
+    if sub:
+        zone["sub"] = sub
+    zone["column"] = arch_whole("zone column", raw.get("column"), 1, ARCH_MAX_ZONES, position + 1)
+    zone["row"] = arch_whole("zone row", raw.get("row"), 1, ARCH_MAX_ZONES, 1)
+    zone["span"] = arch_whole("zone span", raw.get("span"), 1, ARCH_MAX_ZONES, 1)
+    zone["width"] = arch_whole("zone width", raw.get("width"), 1, 4, 1)
+    return zone
+
+
+def arch_part_of(state, raw, zones):
+    arch_unknown_keys("component", raw, ARCH_PART_FIELDS)
+    part_id = arch_identifier("component", raw.get("id"))
+    part = {"id": part_id, "zone": raw.get("zone")}
+    if part["zone"] not in zones:
+        arch_fail(f"component {part_id!r} is in unknown zone {part['zone']!r}: pick one of {', '.join(zones) or 'none yet'}")
+    part["name"] = arch_text(f"component {part_id} name", raw.get("name"), ARCH_NAME_LIMIT, True)
+    part["kind"] = arch_text(f"component {part_id} kind", raw.get("kind"), ARCH_PART_TEXT["kind"], True)
+    status = raw.get("status", "existing")
+    if status not in ARCH_PART_STATUSES:
+        arch_fail(f"component {part_id!r} has unknown status {status!r}: use one of {', '.join(ARCH_PART_STATUSES)}")
+    part["status"] = status
+    for key in ("what", "delta", "assumed", "release", "src"):
+        value = arch_text(f"component {part_id} {key}", raw.get(key), ARCH_PART_TEXT[key])
+        if value:
+            part[key] = value
+    part["stations"] = arch_station_list(state, f"component {part_id}", raw.get("stations"))
+    return part
+
+
+def arch_connection_of(state, raw, parts):
+    arch_unknown_keys("connection", raw, ARCH_CONNECTION_FIELDS)
+    ends = {}
+    for key in ("from", "to"):
+        ends[key] = raw.get(key)
+        if ends[key] not in parts:
+            arch_fail(f"connection {key} {ends[key]!r} is not a component: pick one of {', '.join(sorted(parts)) or 'none yet'}")
+    if ends["from"] == ends["to"]:
+        arch_fail(f"connection from {ends['from']!r} to itself")
+    connection = {**ends, "label": arch_text("connection label", raw.get("label"), ARCH_CONNECTION_TEXT["label"], True)}
+    status = raw.get("status", "existing")
+    if status not in ARCH_PART_STATUSES:
+        arch_fail(f"connection {ends['from']} to {ends['to']} has unknown status {status!r}: "
+             f"use one of {', '.join(ARCH_PART_STATUSES)}")
+    connection["status"] = status
+    station = raw.get("station")
+    if station is not None:
+        connection["station"] = arch_station_list(state, "connection", [station])[0]
+    release = arch_text("connection release", raw.get("release"), ARCH_CONNECTION_TEXT["release"])
+    if release:
+        connection["release"] = release
+    return connection
+
+
+def arch_unique(kind, items, key):
+    seen = set()
+    for item in items:
+        value = key(item)
+        if value in seen:
+            arch_fail(f"duplicate {kind} {value if isinstance(value, str) else ' to '.join(value)!r}")
+        seen.add(value)
+
+
+def arch_normalize(state, raw):
+    if not isinstance(raw, dict):
+        arch_fail("architecture must be an object")
+    arch_unknown_keys("architecture", raw, ARCH_TOP_FIELDS)
+    zone_rows = arch_objects("zones", raw.get("zones", []))
+    part_rows = arch_objects("components", raw.get("components", []))
+    connection_rows = arch_objects("connections", raw.get("connections", []))
+    if len(zone_rows) > ARCH_MAX_ZONES or len(part_rows) > ARCH_MAX_PARTS or len(connection_rows) > ARCH_MAX_CONNECTIONS:
+        arch_fail(f"architecture is limited to {ARCH_MAX_ZONES} zones, {ARCH_MAX_PARTS} components and {ARCH_MAX_CONNECTIONS} connections")
+    zones = [arch_zone_of(row, i) for i, row in enumerate(zone_rows)]
+    arch_unique("zone", zones, lambda z: z["id"])
+    zone_ids = {z["id"]: z for z in zones}
+    parts = [arch_part_of(state, row, zone_ids) for row in part_rows]
+    arch_unique("component", parts, lambda p: p["id"])
+    part_ids = {p["id"]: p for p in parts}
+    connections = [arch_connection_of(state, row, part_ids) for row in connection_rows]
+    arch_unique("connection", connections, lambda c: (c["from"], c["to"]))
+    result = {"zones": zones, "components": parts, "connections": connections}
+    baseline = arch_text("baseline", raw.get("baseline"), 40)
+    if baseline:
+        result["baseline"] = baseline
+    sources = raw.get("sources") or []
+    if not isinstance(sources, list) or len(sources) > ARCH_MAX_SOURCES:
+        arch_fail(f"sources must be a list of at most {ARCH_MAX_SOURCES} lines")
+    cleaned = [arch_text("source", s, ARCH_SHORT_LIMIT, True) for s in sources]
+    if cleaned:
+        result["sources"] = cleaned
+    return result
+
+
+def arch_working_copy(state):
+    return copy.deepcopy(state.get("architecture") or {"zones": [], "components": [], "connections": []})
+
+
+def arch_replace_by_id(rows, row, key):
+    for index, existing in enumerate(rows):
+        if key(existing) == key(row):
+            rows[index] = row
+            return
+    rows.append(row)
+
+
+def arch_merged(rows, match, fields):
+    current = next((r for r in rows if match(r)), {})
+    return {**current, **{k: v for k, v in fields.items() if v is not None}}
+
+
+def arch_with_zone(state, fields):
+    arch = arch_working_copy(state)
+    row = arch_merged(arch["zones"], lambda z: z["id"] == fields.get("id"), fields)
+    arch_replace_by_id(arch["zones"], row, lambda z: z["id"])
+    return arch_normalize(state, arch)
+
+
+def arch_with_component(state, fields):
+    arch = arch_working_copy(state)
+    row = arch_merged(arch["components"], lambda p: p["id"] == fields.get("id"), fields)
+    arch_replace_by_id(arch["components"], row, lambda p: p["id"])
+    return arch_normalize(state, arch)
+
+
+def arch_with_connection(state, fields):
+    arch = arch_working_copy(state)
+    same = lambda c: (c["from"], c["to"]) == (fields.get("from"), fields.get("to"))
+    row = arch_merged(arch["connections"], same, fields)
+    arch_replace_by_id(arch["connections"], row, lambda c: (c["from"], c["to"]))
+    return arch_normalize(state, arch)
+
+
+def arch_without_component(state, part_id):
+    arch = arch_working_copy(state)
+    if part_id not in {p["id"] for p in arch["components"]}:
+        arch_fail(f"unknown component {part_id!r}")
+    arch["components"] = [p for p in arch["components"] if p["id"] != part_id]
+    arch["connections"] = [c for c in arch["connections"] if part_id not in (c["from"], c["to"])]
+    return arch_normalize(state, arch)
+
+
+def arch_without_connection(state, source, target):
+    arch = arch_working_copy(state)
+    kept = [c for c in arch["connections"] if (c["from"], c["to"]) != (source, target)]
+    if len(kept) == len(arch["connections"]):
+        arch_fail(f"no connection from {source!r} to {target!r}")
+    arch["connections"] = kept
+    return arch_normalize(state, arch)
+
+
+def arch_without_zone(state, zone_id):
+    arch = arch_working_copy(state)
+    if zone_id not in {z["id"] for z in arch["zones"]}:
+        arch_fail(f"unknown zone {zone_id!r}")
+    holders = [p["id"] for p in arch["components"] if p["zone"] == zone_id]
+    if holders:
+        arch_fail(f"zone {zone_id!r} still holds {', '.join(holders)}: remove or move them first")
+    arch["zones"] = [z for z in arch["zones"] if z["id"] != zone_id]
+    return arch_normalize(state, arch)
+
+
+def arch_prune_station(state, task_id):
+    arch = state.get("architecture")
+    if not arch:
+        return
+    for part in arch["components"]:
+        part["stations"] = [s for s in part.get("stations", []) if s != task_id]
+    for connection in arch["connections"]:
+        if connection.get("station") == task_id:
+            del connection["station"]
+
+
+def arch_line_numbers(state):
+    ids = [p["id"] for p in state["phases"]]
+    for task in state["tasks"]:
+        if task["phase"] not in ids:
+            ids.append(task["phase"])
+    return {phase_id: index + 1 for index, phase_id in enumerate(ids)}
+
+
+def arch_station_word(task):
+    return ARCH_STATION_WORDS.get(task["status"], "todo")
+
+
+def architecture_view(state):
+    arch = state.get("architecture")
+    if not arch:
+        return None
+    lines = arch_line_numbers(state)
+    tasks = {task["id"]: task for task in state["tasks"]}
+
+    def station(task_id):
+        task = tasks[task_id]
+        return {"id": task_id, "title": task["title"], "state": arch_station_word(task), "line": lines[task["phase"]],
+                "note": (task.get("note") or "")[:ARCH_NOTE_LIMIT]}
+
+    parts = []
+    for part in arch["components"]:
+        stations = [station(s) for s in part.get("stations", []) if s in tasks]
+        words = [s["state"] for s in stations]
+        parts.append({**part, "station_list": stations, "build": min(words, key=ARCH_URGENCY.index) if words else None,
+                      "lines": sorted({s["line"] for s in stations})})
+    connections = []
+    for connection in arch["connections"]:
+        task = tasks.get(connection.get("station"))
+        connections.append({**connection, "line": lines[task["phase"]] if task else None,
+                            "needs_you": bool(task and task["status"] == "needs-you")})
+    counts = {status: sum(1 for p in parts if p["status"] == status) for status in ARCH_PART_STATUSES}
+    counts["connections"] = sum(1 for c in connections if c["status"] != "existing")
+    return {"baseline": arch.get("baseline", ""), "sources": arch.get("sources", []), "zones": arch["zones"],
+            "components": parts, "connections": connections, "counts": counts,
+            "needs_you": sum(1 for p in parts if p["build"] == "you")}
+
+
+def architecture_change(build, make, event, message, by=None):
+    by = by or default_by()
+
+    def change(state, at):
+        state["architecture"] = make(state)
+        return {"by": by, "event": event}, message
+
+    return mutate(build, change)
+
+
+def set_architecture(build, raw, by=None):
+    return architecture_change(build, lambda state: arch_normalize(state, raw), "architecture",
+                               "architecture replaced", by)
+
+
+def clear_architecture(build, by=None):
+    def change(state, at):
+        if "architecture" not in state:
+            raise BuildStateError(f"build {build!r} has no architecture")
+        del state["architecture"]
+        return {"by": by or default_by(), "event": "architecture-clear"}, "architecture cleared"
+
+    return mutate(build, change)
+
+
+def read_architecture_input(source):
+    try:
+        raw = sys.stdin.read() if source == "-" else pathlib.Path(source).expanduser().read_text()
+        return json.loads(raw)
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise BuildStateError(f"cannot read architecture JSON from {source}: {exc}") from exc
+
+
+def cmd_arch_set(args):
+    return set_architecture(args.build, read_architecture_input(args.file), args.by)
+
+
+def cmd_arch_clear(args):
+    return clear_architecture(args.build, args.by)
+
+
+def cmd_arch_show(args):
+    state = read_state(build_path(args.build), args.build)
+    if "architecture" not in state:
+        raise BuildStateError(f"build {args.build!r} has no architecture")
+    return json.dumps(state["architecture"], indent=2)
+
+
+def csv_ids(value):
+    return None if value is None else [part for part in (v.strip() for v in value.split(",")) if part]
+
+
+def cmd_arch_zone(args):
+    fields = {"id": args.id, "name": args.name, "sub": args.sub, "column": args.column, "row": args.row,
+              "span": args.span, "width": args.width}
+    return architecture_change(args.build, lambda state: arch_with_zone(state, fields), "architecture-zone",
+                               f"zone {args.id}", args.by)
+
+
+def cmd_arch_part(args):
+    fields = {"id": args.id, "zone": args.zone, "name": args.name, "kind": args.kind, "status": args.status,
+              "what": args.what, "delta": args.delta, "assumed": args.assumed, "release": args.release,
+              "src": args.src, "stations": csv_ids(args.stations)}
+    return architecture_change(args.build, lambda state: arch_with_component(state, fields),
+                               "architecture-component", f"component {args.id}", args.by)
+
+
+def cmd_arch_link(args):
+    fields = {"from": args.source, "to": args.target, "label": args.label, "status": args.status,
+              "station": args.station, "release": args.release}
+    return architecture_change(args.build, lambda state: arch_with_connection(state, fields),
+                               "architecture-connection", f"connection {args.source} to {args.target}", args.by)
+
+
+def cmd_arch_rm(args):
+    return architecture_change(args.build, lambda state: arch_without_component(state, args.id),
+                               "architecture-remove", f"removed component {args.id}", args.by)
+
+
+def cmd_arch_unlink(args):
+    return architecture_change(args.build, lambda state: arch_without_connection(state, args.source, args.target),
+                               "architecture-unlink", f"removed connection {args.source} to {args.target}", args.by)
+
+
+def cmd_arch_rm_zone(args):
+    return architecture_change(args.build, lambda state: arch_without_zone(state, args.id),
+                               "architecture-remove-zone", f"removed zone {args.id}", args.by)
+
+
 def board_column(state, task):
     requests = [r for r in state.get("requests", []) if r["task"] == task["id"]]
     if any(waiting(r) for r in requests):
@@ -1507,6 +1893,49 @@ def parser():
     resolve.add_argument("request")
     resolve.add_argument("state", help=" | ".join(REQUEST_STATES))
     resolve.add_argument("--result")
+
+    arch_set = command("arch-set", cmd_arch_set, "replace the build's architecture from a JSON file (- reads stdin)")
+    arch_set.add_argument("--file", required=True)
+    command("arch-show", cmd_arch_show, "print the build's architecture JSON", writes=False)
+    command("arch-clear", cmd_arch_clear, "remove the build's architecture")
+
+    zone = command("arch-zone", cmd_arch_zone, "add or change an architecture zone, drawn as one block of the system")
+    zone.add_argument("id")
+    zone.add_argument("--name")
+    zone.add_argument("--sub", help="one line under the zone name")
+    zone.add_argument("--column", type=int, help="grid column, default one per zone in order")
+    zone.add_argument("--row", type=int, help="grid row, default 1")
+    zone.add_argument("--span", type=int, help="rows the zone covers, default 1")
+    zone.add_argument("--width", type=int, help="column weight 1 to 4, default 1")
+
+    part = command("arch-part", cmd_arch_part, "add or change a component; only the fields you pass change")
+    part.add_argument("id")
+    part.add_argument("--zone")
+    part.add_argument("--name")
+    part.add_argument("--kind", help="what sort of part it is, for example Service or Channel")
+    part.add_argument("--status", help=" | ".join(ARCH_PART_STATUSES))
+    part.add_argument("--what", help="what the part does")
+    part.add_argument("--delta", help="what this build changes about it")
+    part.add_argument("--assumed", help="an ASSUMED note shown on the part")
+    part.add_argument("--release", help="release label the part arrived in")
+    part.add_argument("--src", help="where the part is defined")
+    part.add_argument("--stations", help="comma-separated task ids that build it")
+
+    link_ = command("arch-link", cmd_arch_link, "add or change a connection between two components")
+    link_.add_argument("source")
+    link_.add_argument("target")
+    link_.add_argument("--label")
+    link_.add_argument("--status", help=" | ".join(ARCH_PART_STATUSES))
+    link_.add_argument("--station", help="task id that builds the connection, sets its line colour")
+    link_.add_argument("--release")
+
+    rm = command("arch-rm", cmd_arch_rm, "remove a component and its connections")
+    rm.add_argument("id")
+    unlink = command("arch-unlink", cmd_arch_unlink, "remove a connection")
+    unlink.add_argument("source")
+    unlink.add_argument("target")
+    rm_zone = command("arch-rm-zone", cmd_arch_rm_zone, "remove an empty zone")
+    rm_zone.add_argument("id")
 
     show = command("show", cmd_show, "print the build", writes=False)
     show.add_argument("--json", action="store_true")
