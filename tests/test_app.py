@@ -253,3 +253,38 @@ class LocalFileTests(AppCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LineApiTests(AppCase):
+    ARCH = {"zones": [{"id": "z", "name": "Zone"}],
+            "components": [{"id": "a", "zone": "z", "kind": "Service", "name": "Part A", "status": "changed", "stations": ["report"]},
+                           {"id": "c", "zone": "z", "kind": "Service", "name": "Part C"}],
+            "connections": [{"from": "a", "to": "c", "label": "calls"}]}
+
+    def setUp(self):
+        super().setUp()
+        self.build = self.seed_build()
+        status, data = self.json("POST", "/api/project/architecture", {"build": self.build, "architecture": self.ARCH})
+        self.assertEqual(status, 200, data)
+
+    def line(self):
+        return self.json("GET", f"/api/build?name={self.build}")[1]["line"]
+
+    def test_build_view_carries_the_line_states(self):
+        state.set_task(self.build, "report", "failed", note="failed: broke", by="test")
+        line = self.line()
+        self.assertEqual(line["steps"]["report"]["state"], "alert")
+        self.assertEqual(line["steps"]["review"]["state"], "planned")
+        self.assertEqual(line["parts"]["a"]["state"], "alert")
+        self.assertIn("report", line["alerts"])
+
+    def test_task_add_and_edit_link_parts_and_refuse_unknown_ones(self):
+        status, data = self.json("POST", "/api/task/add", {"build": self.build, "title": "Wire it", "parts": ["c"]})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(self.line()["steps"]["wire-it"]["parts"], ["c"])
+        status, data = self.json("POST", "/api/task/edit", {"build": self.build, "task": "review", "parts": ["a", "c"]})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(self.line()["steps"]["review"]["parts"], ["a", "c"])
+        status, data = self.json("POST", "/api/task/edit", {"build": self.build, "task": "review", "parts": ["ghost"]})
+        self.assertEqual(status, 400)
+        self.assertIn("unknown part ghost", data["error"])

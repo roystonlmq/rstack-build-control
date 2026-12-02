@@ -42,7 +42,7 @@ SLUG_LENGTH = 48
 FAIL_END = "end"
 TRASH = "trash"
 TRASH_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}(~[a-z0-9][a-z0-9-]{0,63})?~\d{8}T\d{12}")
-EDITABLE = ("title", "description", "after", "phase", "phase_title", "fail", "kind", "destination")
+EDITABLE = ("title", "description", "after", "phase", "phase_title", "fail", "kind", "destination", "parts")
 DESCRIPTION_LIMIT = 4_000
 COMMENT_LIMIT = 4_000
 FAIL_LIMIT = 200
@@ -225,7 +225,7 @@ def free_task_id(state, title):
 
 
 def add_task(build, title, phase, task_id=None, phase_title=None, owner=None, kind=None, destination=None,
-             after=(), by=None, description=None, fail=None, strict=False):
+             after=(), by=None, description=None, fail=None, strict=False, parts=None):
     by = by or default_by()
     title = (title or "").strip()
     if not title:
@@ -264,6 +264,8 @@ def add_task(build, title, phase, task_id=None, phase_title=None, owner=None, ki
             task["fail"] = failure
         task.update(updated_at=at, updated_by=by, status_at=at)
         state["tasks"].append(task)
+        if parts:
+            link_task_parts(state, new_id, parts)
         added.update(task)
         entry = {"by": by, "event": "add", "task": new_id, "from": None, "to": "not-started"}
         return entry, f"added {new_id} to {phase_id}"
@@ -275,7 +277,7 @@ def add_task(build, title, phase, task_id=None, phase_title=None, owner=None, ki
 def cmd_add(args):
     fail = {"label": args.fail, "next": args.fail_next or FAIL_END} if args.fail else None
     message, _ = add_task(args.build, args.title, args.phase, args.task, args.phase_title, args.owner, args.kind,
-                          args.destination, args.after, args.by, args.description, fail)
+                          args.destination, args.after, args.by, args.description, fail, parts=csv_ids(args.parts))
     return message
 
 
@@ -375,6 +377,12 @@ def edit_task(build, task_id, changes, by=None):
             else:
                 task.pop("fail", None)
             done.append("failure path")
+        if "parts" in changes:
+            refs = changes["parts"] or []
+            if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
+                raise BuildStateError("parts must be a list of architecture part ids")
+            link_task_parts(state, task_id, refs)
+            done.append("parts")
         for key in ("kind", "destination"):
             if key in changes:
                 value = (changes[key] or "").strip()
@@ -640,6 +648,13 @@ def record_result(build, task_id, status, line, source, expect_at=None, by=None,
         return entry, f"{task_id} running -> {status} from {source}"
 
     return mutate(build, change)
+
+
+def cmd_edit(args):
+    changes = {key: getattr(args, key) for key in ("kind", "destination") if getattr(args, key) is not None}
+    if args.parts is not None:
+        changes["parts"] = csv_ids(args.parts)
+    return edit_task(args.build, args.task, changes, args.by)
 
 
 def cmd_set(args):
@@ -1638,6 +1653,113 @@ def architecture_view(state):
             "needs_you": sum(1 for p in parts if p["build"] == "you")}
 
 
+LINE_STATES = ("alert", "planned", "deployed", "built")
+ALERT_CUES = ("stalled", "needs-you", "failed", "held", "blocked")
+CHIP_LENGTH = 24
+NO_REASON = "No reason recorded"
+DECISION_REASON = "Waiting for your decision"
+
+
+def task_parts(state, task_id):
+    arch = state.get("architecture") or {}
+    return [part["id"] for part in arch.get("components", []) if task_id in part.get("stations", [])]
+
+
+def link_task_parts(state, task_id, part_ids):
+    part_ids = list(dict.fromkeys(part_ids))
+    arch = state.get("architecture")
+    if not arch:
+        if part_ids:
+            raise BuildStateError(f"build {state['build']!r} has no architecture: add parts with arch-part first")
+        return []
+    known = [part["id"] for part in arch["components"]]
+    missing = [ref for ref in part_ids if ref not in known]
+    if missing:
+        raise BuildStateError(f"unknown part {', '.join(missing)}: pick from {', '.join(known)}")
+    for part in arch["components"]:
+        stations = [s for s in part.get("stations", []) if s != task_id]
+        if part["id"] in part_ids:
+            stations.append(task_id)
+        part["stations"] = stations
+    return part_ids
+
+
+def chip_name(title):
+    words, out = re.split(r"[:(]", title)[0].split(), ""
+    for word in words:
+        if out and len(out) + len(word) + 1 > CHIP_LENGTH:
+            break
+        out = f"{out} {word}".strip()
+    return out or title[:CHIP_LENGTH]
+
+
+def first_sentence(text):
+    text = re.sub(r"^result:\s*", "", (text or "").strip(), flags=re.I)
+    sentence = re.split(r"(?<=[.!?])\s+(?=[A-Z(])", text, maxsplit=1)[0].strip()
+    return sentence[:1].upper() + sentence[1:] if sentence else ""
+
+
+def recorded_reason(task):
+    return first_sentence((task.get("result") or {}).get("line") or task.get("note") or "")
+
+
+def line_state(state, task, stalled=None):
+    stalled = stalled or {}
+    status = task["status"]
+    if status == "running":
+        return ("alert", "stalled") if task["id"] in stalled else ("planned", "running")
+    if status in ("failed", "needs-you"):
+        return "alert", status
+    if status == "done":
+        return ("deployed" if task.get("kind") in DEPLOY_KINDS else "built"), "done"
+    if status == "skipped":
+        return "built", "skipped"
+    if held(task):
+        return "alert", "held"
+    if status == "blocked":
+        return ("alert", "blocked") if recorded_reason(task) else ("planned", "blocked")
+    if task.get("kind") == "decide" and after_done(state, task):
+        return "alert", "needs-you"
+    return "planned", "not-started"
+
+
+def line_reason(task, cue, stalled=None):
+    if cue == "stalled":
+        reason = ((stalled or {}).get(task["id"]) or {}).get("reason") or "no live worker"
+        return f"Stalled: {reason}"
+    if cue == "held":
+        return hold_text(task["hold"])
+    if cue == "needs-you" and task["status"] != "needs-you":
+        return DECISION_REASON
+    return recorded_reason(task) or NO_REASON
+
+
+def line_view(state, stalled=None, queued=None):
+    queued = queued or {}
+    tasks = ordered_tasks(state)
+    unblocks = {}
+    for task in tasks:
+        for ref in task.get("after", []):
+            unblocks.setdefault(ref, []).append(task["id"])
+    steps = {}
+    for task in tasks:
+        kind, cue = line_state(state, task, stalled)
+        steps[task["id"]] = {"state": kind, "cue": cue, "chip": chip_name(task["title"]),
+                             "reason": line_reason(task, cue, stalled) if kind == "alert" else "",
+                             "parts": task_parts(state, task["id"]), "unblocks": unblocks.get(task["id"], []),
+                             "queued": queued.get(task["id"])}
+    rank = {kind: index for index, kind in enumerate(LINE_STATES)}
+    parts = {}
+    for part in (state.get("architecture") or {}).get("components", []):
+        on = sorted((s for s in part.get("stations", []) if s in steps), key=lambda s: rank[steps[s]["state"]])
+        parts[part["id"]] = {"state": steps[on[0]]["state"] if on else None, "steps": on}
+    order = [task["id"] for task in tasks]
+    alerts = [task_id for task_id in order if steps[task_id]["state"] == "alert"]
+    counts = {kind: sum(1 for step in steps.values() if step["state"] == kind) for kind in LINE_STATES}
+    return {"steps": steps, "parts": parts, "order": order, "alerts": alerts, "counts": counts,
+            "unlinked": [task_id for task_id in alerts if not steps[task_id]["parts"]] if parts else []}
+
+
 def architecture_change(build, make, event, message, by=None):
     by = by or default_by()
 
@@ -1855,7 +1977,14 @@ def parser():
     add.add_argument("--destination", help="where a deploy task deploys to")
     add.add_argument("--description", help="what the task does, shown when its box is opened")
     add.add_argument("--fail", help="what happens when it fails, drawn as a side box")
+    add.add_argument("--parts", help="comma-separated architecture part ids the task touches")
     add.add_argument("--fail-next", help=f"task id the failure goes back to, or {FAIL_END} to stop and report")
+
+    edit = command("edit", cmd_edit, "change a task's kind, destination or the architecture parts it touches")
+    edit.add_argument("task")
+    edit.add_argument("--kind", help=f"{', '.join(DEPLOY_KINDS)} make a done task show as Deployed")
+    edit.add_argument("--destination")
+    edit.add_argument("--parts", help="comma-separated architecture part ids the task touches; empty string clears")
 
     set_ = command("set", cmd_set, "set a task's status")
     set_.add_argument("task")

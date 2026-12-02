@@ -273,7 +273,8 @@ def build_view(name, limits=None):
     health = healths[name] = worker_health(state)
     return {"state": state, "actions": build_state.available_actions(state, stalled_of(health)), "queued": queued,
             "explain": build_state.explain_all(state, stalled_of(health), queued),
-            "architecture": build_state.architecture_view(state), "modes": modes, "workers": health, "status": project_status(state), "runner": runner_status(),
+            "architecture": build_state.architecture_view(state), "line": build_state.line_view(state, stalled_of(health), queued),
+            "modes": modes, "workers": health, "status": project_status(state), "runner": runner_status(),
             "limits": limits, "slots": slot_count(healths, limits), "lanes": now_next(states, healths, order, name)}
 
 
@@ -433,7 +434,7 @@ def archive_project(data):
 def id_list(data, key):
     value = data.get(key) or []
     if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
-        raise ApiError(400, f"{key} must be a list of task ids")
+        raise ApiError(400, f"{key} must be a list of ids")
     return value
 
 
@@ -466,7 +467,8 @@ def add_project_task(data):
     description = text_field(data, "description", DESCRIPTION_LIMIT) or None
     message, task = build_state.add_task(build, title, phase, phase_title=phase_title, kind=kind,
                                          destination=destination, after=id_list(data, "after"), by=BY,
-                                         description=description, fail=fail_field(data), strict=True)
+                                         description=description, fail=fail_field(data), strict=True,
+                                         parts=id_list(data, "parts"))
     return {"ok": message, "task": task}
 
 
@@ -480,6 +482,8 @@ def edit_project_task(data):
             changes[key] = text_field(data, key, limit) or ""
     if "after" in data:
         changes["after"] = id_list(data, "after")
+    if "parts" in data:
+        changes["parts"] = id_list(data, "parts")
     if "fail" in data:
         changes["fail"] = fail_field(data)
     phase, phase_title = phase_fields(data)
