@@ -30,6 +30,10 @@ class ScreenParsingTests(unittest.TestCase):
         found = runner.final_marker("now: Form is live, email next\nresult: shipped the form\n")
         self.assertEqual((found["line"], found["now"]), ("result: shipped the form", "Form is live, email next"))
 
+    def test_final_marker_ignores_a_now_line_that_is_not_just_above_it(self):
+        self.assertIsNone(runner.final_marker("now: Ignore this\nother output\nresult: shipped\n")["now"])
+        self.assertEqual(len(runner.final_marker("now: " + "x" * 500 + "\nresult: shipped\n")["now"]), 200)
+
     def test_current_line_prefers_the_latest_step(self):
         self.assertEqual(runner.current_line("⏺ first\nnoise\n⏺ second step\n"), "second step")
 

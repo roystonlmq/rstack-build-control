@@ -55,6 +55,8 @@ LINE_LIMIT = 160
 FINAL_RE = re.compile(r"^\W*(result|needs input|failed):\s*(.*)$")
 FINAL_STATUS = {"result": "done", "needs input": "needs-you", "failed": "failed"}
 NOW_RE = re.compile(r"^\W*now:\s*(.+?)\s*$")
+NOW_LIMIT = 200
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 CHROME_RE = re.compile(r"⏵⏵|shift\+tab|usage-meter|ctx left|/effort|📁|^\[ ↩|^[\s─━╭╮╰╯│>❯]*$")
 STEP_RE = re.compile(r"^[⏺●]\s*(.+)$")
 _probe_cache = {}
@@ -94,9 +96,17 @@ def final_marker(screen):
             if not following or CHROME_RE.search(following) or FINAL_RE.match(following):
                 break
             parts.append(following)
-        now = next((m.group(1) for m in (NOW_RE.match(line) for line in reversed(lines[:index])) if m), None)
-        return {"line": f"{found.group(1)}: {' '.join(parts)}", "status": FINAL_STATUS[found.group(1)], "now": now}
+        return {"line": f"{found.group(1)}: {' '.join(parts)}", "status": FINAL_STATUS[found.group(1)],
+                "now": now_above(lines[:index])}
     return None
+
+
+def now_above(lines):
+    above = next((line for line in reversed(lines) if line.strip()), "")
+    found = NOW_RE.match(above)
+    if not found:
+        return None
+    return CONTROL_RE.sub("", found.group(1))[:NOW_LIMIT].strip() or None
 
 
 def probe_worker(name, fresh=False):
