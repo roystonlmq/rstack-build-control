@@ -38,6 +38,8 @@ python3 -m build_control state set <build> <task-id> done --note "result: <what 
 python3 -m build_control state link <build> <task-id> <url> --label "PR #12"
 ```
 
+For a station that tests or reviews a pull request, link the PR and have its worker follow rstack's `pr-devspace-test` skill when it is installed, so every PR station runs the same test and close-out steps.
+
 Statuses: `not-started`, `running`, `done`, `failed`, `blocked`, `needs-you`, `skipped`. Use `needs-you` when a person must act. End a worker's final message with one of `result: <summary>`, `needs input: <question>` or `failed: <reason>`; the runner reads that marker from the worker's screen and records it.
 
 Hold a station that waits on something other than a station, such as a shared browser or your own check, with `python3 -m build_control state hold <build> <task-id> --reason "<why>" [--on "<resource>"]`, and lift it with `state release <build> <task-id>`. The app shows the reason as the station's "Why isn't this running?" line.
