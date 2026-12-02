@@ -1,8 +1,10 @@
 import http.client
 import json
 import os
+import pathlib
 import threading
 import unittest
+import urllib.parse
 
 from build_control import app, demo, state
 from tests.base import IsolatedHome
@@ -190,6 +192,63 @@ class ArchitectureApiTests(AppCase):
         page = self.call("GET", "/", token=None)[1].decode()
         for expected in ("Architecture", "renderArchitecture", "No architecture drawn for this project yet", "arch-set"):
             self.assertIn(expected, page)
+
+
+class LocalFileTests(AppCase):
+    def setUp(self):
+        super().setUp()
+        root = pathlib.Path(os.path.realpath(self.tmp.name))
+        self.allowed = root / "allowed"
+        self.outside = root / "outside"
+        for folder in (self.allowed / ".hidden", self.outside):
+            folder.mkdir(parents=True)
+        (self.allowed / "page.html").write_text("<h1>Results</h1>")
+        (self.allowed / "my page.html").write_text("spaced")
+        (self.allowed / ".hidden" / "x.html").write_text("hidden")
+        (self.allowed / "run.settings.json").write_text("{}")
+        (self.outside / "secret.html").write_text("outside")
+        (self.allowed / "link.html").symlink_to(self.outside / "secret.html")
+        self.local_token = self.json("GET", "/api/local-token")[1]["token"]
+        os.environ[app.LOCAL_DIRS_ENV] = str(self.allowed)
+        self.addCleanup(os.environ.pop, app.LOCAL_DIRS_ENV, None)
+
+    def local(self, path, token=None, host=None):
+        token = token or self.local_token
+        return self.call("GET", f"/local/{urllib.parse.quote(token, safe='')}{urllib.parse.quote(str(path))}", token=None, host=host)
+
+    def test_serves_files_inside_an_allowed_folder_with_a_sandbox(self):
+        self.assertEqual(self.local(self.allowed / "page.html"), (200, b"<h1>Results</h1>"))
+        self.assertEqual(self.local(self.allowed / "my page.html")[1], b"spaced")
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
+        conn.request("GET", f"/local/{self.local_token}{self.allowed}/page.html", headers={"Host": f"127.0.0.1:{self.port}"})
+        response = conn.getresponse()
+        response.read()
+        conn.close()
+        self.assertIn("sandbox", response.getheader("Content-Security-Policy"))
+        self.assertIn("text/html", response.getheader("Content-Type"))
+
+    def test_refuses_outside_traversal_symlink_hidden_and_secret_names(self):
+        for path in (self.outside / "secret.html", "/etc/hosts", f"{self.allowed}/../outside/secret.html",
+                     self.allowed / "link.html", self.allowed / ".hidden" / "x.html", self.allowed / "run.settings.json"):
+            self.assertEqual(self.local(path)[0], 403, path)
+        self.assertEqual(self.call("GET", f"/local/{self.local_token}{self.allowed}/%2e%2e/outside/secret.html", token=None)[0], 403)
+        self.assertEqual(self.local(self.allowed)[0], 403)
+        self.assertEqual(self.local(self.allowed / "missing.html")[0], 404)
+
+    def test_needs_the_token_and_the_loopback_host(self):
+        self.assertEqual(self.local(self.allowed / "page.html", token="wrong")[0], 401)
+        self.assertEqual(self.local(self.allowed / "page.html", host="evil.example")[0], 403)
+
+    def test_the_app_token_does_not_open_local_files_and_the_local_token_does_not_open_the_api(self):
+        self.assertEqual(self.local(self.allowed / "page.html", token=TOKEN)[0], 401)
+        self.assertEqual(self.call("GET", "/api/builds", token=self.local_token)[0], 401)
+        self.assertNotEqual(self.local_token, TOKEN)
+
+    def test_page_routes_local_links_and_labels_live_parts(self):
+        page = app.PAGE.read_text()
+        self.assertIn("/local/${encodeURIComponent(ui.localToken)}", page)
+        self.assertIn("href: linkHref(l.url)", page)
+        self.assertIn("Live (existing): already running, not changed by this build", page)
 
 
 if __name__ == "__main__":

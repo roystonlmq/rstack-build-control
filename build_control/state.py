@@ -1320,8 +1320,19 @@ def cmd_resolve(args):
     return f"ok {args.build}: request {request['id']} {request['kind']} -> {request['state']}"
 
 
+LOCAL_LINK_WARNING = ("warning: {url} is a local file. It opens on this machine through the build app, "
+                      "but not from a phone or another computer. Publish the page and link that URL "
+                      "to view it on a phone")
+
+
+def is_local_link(url):
+    return url.startswith(("file://", "/", "~/"))
+
+
 def cmd_link(args):
     label = args.label or args.url
+    if is_local_link(args.url):
+        print(LOCAL_LINK_WARNING.format(url=args.url), file=sys.stderr)
 
     def change(state, at):
         task = find_task(state, args.task)
