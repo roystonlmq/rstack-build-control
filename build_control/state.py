@@ -638,7 +638,7 @@ def result_note(task, status, line):
     return line
 
 
-def record_result(build, task_id, status, line, source, expect_at=None, by=None, links=(), now=None):
+def record_result(build, task_id, status, line, source, expect_at=None, by=None, links=(), now=None, run=None):
     status = checked_status(status)
     by = by or default_by()
 
@@ -657,9 +657,107 @@ def record_result(build, task_id, status, line, source, expect_at=None, by=None,
         if now:
             state["now"] = now
             entry["now"] = now
-        return entry, f"{task_id} running -> {status} from {source}"
+        message = f"{task_id} running -> {status} from {source}"
+        if run:
+            record = {"label": run.get("label") or next_run_label(state), "status": run["status"],
+                      "result": run["result"][:RUN_RESULT_LIMIT], "scores": checked_scores(run["scores"]), "at": at,
+                      "by": by, "source": source}
+            task["runs"] = merged_runs(task, record)
+            entry["run"] = record["label"]
+            message += f", {record['label']} recorded"
+        return entry, message
 
     return mutate(build, change)
+
+
+RUN_STATUSES = ("pass", "fail", "blocked")
+RUN_LABEL_LIMIT = 60
+RUN_RESULT_LIMIT = 1_200
+RUN_LIMIT = 100
+SCORE_KEY = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+SCORE_VALUE = re.compile(r"\d{1,6}(?:/\d{1,6})?%?")
+SCORE_LIMIT = 12
+RUN_NUMBER = re.compile(r"^run\s+(\d+)", re.I)
+
+
+def checked_scores(scores):
+    if len(scores) > SCORE_LIMIT:
+        raise BuildStateError(f"at most {SCORE_LIMIT} scores per run")
+    for key, value in scores.items():
+        if not SCORE_KEY.fullmatch(key) or not SCORE_VALUE.fullmatch(value):
+            raise BuildStateError(f"bad score {key}={value}: use name=24/26, name=6 or name=90%")
+    return dict(scores)
+
+
+def parse_scores(words):
+    scores = {}
+    for word in words or []:
+        key, sep, value = word.partition("=")
+        if not sep:
+            raise BuildStateError(f"bad score {word!r}: use name=value, for example practice=24/26")
+        scores[key.strip().lower()] = value.strip()
+    return checked_scores(scores)
+
+
+def checked_run_at(value):
+    if value is None:
+        return None
+    at = parsed_time(value)
+    if at is None:
+        raise BuildStateError(f"bad --at {value!r}: use an ISO date and time such as 2026-12-03T20:30:00+08:00")
+    if at.tzinfo is None:
+        at = at.astimezone()
+    return at.isoformat(timespec="seconds")
+
+
+def next_run_label(state):
+    numbers = [int(m.group(1)) for task in state["tasks"] for run in task.get("runs", [])
+               for m in [RUN_NUMBER.match(run.get("label", ""))] if m]
+    return f"Run {max(numbers, default=0) + 1}"
+
+
+def merged_runs(task, record):
+    runs = [run for run in task.get("runs", []) if run.get("label") != record["label"]]
+    runs.append(record)
+    runs.sort(key=lambda run: parsed_time(run["at"]) or datetime.datetime.min.replace(tzinfo=datetime.timezone.utc))
+    return runs[-RUN_LIMIT:]
+
+
+def add_run(build, task_id, status, result, label=None, scores=None, at=None, by=None, source=None):
+    if status not in RUN_STATUSES:
+        raise BuildStateError(f"bad run status {status!r}; use {', '.join(RUN_STATUSES)}")
+    result = checked_text("result", result, RUN_RESULT_LIMIT)
+    scores = checked_scores(scores or {})
+    at_run = checked_run_at(at)
+    by = by or default_by()
+
+    def change(state, at):
+        task = find_task(state, task_id)
+        name = checked_text("label", label, RUN_LABEL_LIMIT) if label else next_run_label(state)
+        record = {"label": name, "status": status, "result": result, "scores": scores, "at": at_run or at, "by": by}
+        if source:
+            record["source"] = source
+        replaced = any(run.get("label") == name for run in task.get("runs", []))
+        task["runs"] = merged_runs(task, record)
+        task["updated_at"] = at
+        task["updated_by"] = by
+        entry = {"by": by, "event": "run", "task": task_id, "label": name, "status": status, "scores": scores}
+        return entry, f"{task_id} {'replaced' if replaced else 'added'} {name} ({status})"
+
+    return mutate(build, change)
+
+
+def runs_view(state):
+    titles = {task["id"]: task["title"] for task in state["tasks"]}
+    runs = [{**run, "task": task["id"], "task_title": titles[task["id"]]}
+            for task in state["tasks"] for run in task.get("runs", []) if isinstance(run, dict) and run.get("at")]
+    return sorted(runs, key=lambda run: parsed_time(run["at"]) or datetime.datetime.min.replace(tzinfo=datetime.timezone.utc),
+                  reverse=True)
+
+
+def cmd_run(args):
+    return add_run(args.build, args.task, args.status, args.result, label=args.label, scores=parse_scores(args.scores),
+                   at=args.at, by=args.by)
 
 
 def cmd_edit(args):
@@ -1769,7 +1867,7 @@ def line_view(state, stalled=None, queued=None):
     alerts = [task_id for task_id in order if steps[task_id]["state"] == "alert"]
     headers = view_headers(steps, parts if "architecture" in state else None)
     return {"steps": steps, "parts": parts, "order": order, "alerts": alerts, "counts": headers["process"]["counts"],
-            "headers": headers, "unlinked": [task_id for task_id in alerts if not steps[task_id]["parts"]] if parts else []}
+            "runs": runs_view(state), "headers": headers, "unlinked": [task_id for task_id in alerts if not steps[task_id]["parts"]] if parts else []}
 
 
 def view_header(marks, noun):
@@ -1788,7 +1886,6 @@ WARNING = "warning"
 FINISHED_STATES = ("built", "deployed")
 CHANGED_PARTS = ("new", "changed", "retired")
 OPEN_AFTER = ("not-started", "failed")
-STALE_AFTER = datetime.timedelta(hours=24)
 TOOL_NAME = "python3 -m build_control state"
 
 
@@ -1926,18 +2023,112 @@ def now_line_at(state):
     return None
 
 
+STATUS_EVENTS = ("set", "result", "launch", "exit")
+RUNNING_QUIET = datetime.timedelta(hours=2)
+NOW_GRACE = datetime.timedelta(minutes=10)
+SHARED_ROOT_MARK = "/worktrees/"
+
+
+def age_text(gap):
+    minutes = max(0, int(gap.total_seconds() // 60))
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes} min" if hours else f"{minutes} min"
+
+
+def newest_status_change(state):
+    for entry in reversed(state.get("history", [])):
+        if entry.get("event") in STATUS_EVENTS and entry.get("task") and entry.get("from") != entry.get("to"):
+            at = parsed_time(entry.get("at"))
+            if at:
+                return at, entry["task"]
+    return None
+
+
 def check_stale(state):
     said = now_line_at(state) if state.get("now") else None
-    stamps = [(parsed_time(task.get("updated_at")), task["id"]) for task in state["tasks"]]
-    stamps = [(at, task_id) for at, task_id in stamps if at]
-    if not said or not stamps:
+    newest = newest_status_change(state)
+    if not said or not newest or newest[0] - said <= NOW_GRACE:
         return []
-    newest, task_id = max(stamps)
-    if newest - said <= STALE_AFTER:
-        return []
-    hours = int((newest - said).total_seconds() // 3600)
-    return [finding(WARNING, "stale", f"the now line is {hours} h older than the newest station update ({task_id} at {newest.isoformat()})",
+    at, task_id = newest
+    return [finding(WARNING, "stale-now", f"the now line is {age_text(at - said)} older than the newest station update "
+                                          f"({task_id} at {at.isoformat()})",
                     f"{TOOL_NAME} meta {state['build']} --now \"<where the build stands>\"")]
+
+
+def launch_place(record):
+    place = (record or {}).get("worktree") or (record or {}).get("cwd") or ""
+    return place.rstrip("/") if SHARED_ROOT_MARK in place else None
+
+
+def replacement(state, task, launches):
+    since = parsed_time(task.get("status_at") or task.get("updated_at"))
+    launch = task.get("launch") or {}
+    name = launch.get("name")
+    if not since:
+        return None
+    own = next((r for r in launches if name and r.get("name") == name), None)
+    place = launch_place(launch) or launch_place(own)
+    for record in sorted(launches, key=lambda r: r.get("started_at") or ""):
+        started = parsed_time(record.get("started_at"))
+        if not started or started <= since or record.get("name") in (None, name):
+            continue
+        if record.get("build") == state["build"] and record.get("station") == task["id"]:
+            return record, "for the same station"
+        if place and launch_place(record) == place:
+            return record, f"in the same worktree {place}"
+        if name and re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", record.get("task") or ""):
+            return record, f"with a brief that names {name}"
+    return None
+
+
+def check_workers(state, workers, clock=None):
+    if not workers:
+        return []
+    live, launches = workers.get("live"), workers.get("launches") or []
+    now = clock or datetime.datetime.now().astimezone()
+    build = state["build"]
+    found = []
+    for task in state["tasks"]:
+        name = (task.get("launch") or {}).get("name")
+        if task["status"] == "running" and live is not None and (not name or name not in live):
+            last = parsed_time(task.get("updated_at"))
+            if last and now - last > RUNNING_QUIET:
+                who = f"its worker {name} is gone" if name else "no worker is linked"
+                found.append(finding(PROBLEM, "stale-running",
+                                     f"{task['id']} is running with no update for {age_text(now - last)} and {who}",
+                                     f"{TOOL_NAME} set {build} {task['id']} failed|done --note \"<what happened>\", "
+                                     "or start the worker again from the build app"))
+        if task["status"] == "needs-you":
+            newer = replacement(state, task, launches)
+            if newer:
+                record, why = newer
+                found.append(finding(PROBLEM, "replaced-ask",
+                                     f"{task['id']} still waits on you, but worker {record['name']} started "
+                                     f"{record.get('started_at')} {why}, after {name or 'the ask'} asked",
+                                     f"{TOOL_NAME} set {build} {task['id']} failed|done|running --note \"<what is true now>\""))
+    return found
+
+
+def live_worker_names(names):
+    live = set()
+    for name in names:
+        try:
+            info = workers.backend().info(name)
+        except (OSError, workers.Refused):
+            return None
+        if not info.get("error") and info.get("state") == "live":
+            live.add(name)
+    return live
+
+
+def gather_workers(states=()):
+    try:
+        launches = [record for record in workers.backend().launch_records() if isinstance(record, dict)]
+    except (OSError, workers.Refused):
+        launches = []
+    names = {record["name"] for record in launches if isinstance(record.get("name"), str)}
+    names |= {(task.get("launch") or {}).get("name") for state in states for task in state["tasks"]} - {None}
+    return {"live": live_worker_names(sorted(names)), "launches": launches}
 
 
 def check_links(state):
@@ -1947,10 +2138,11 @@ def check_links(state):
                     "publish the page and link that URL") for task_id, url in local]
 
 
-def check_build(state, stalled=None, queued=None):
+def check_build(state, stalled=None, queued=None, workers=None, clock=None):
     line = line_view(state, stalled, queued)
     findings = (check_part_markers(state, line) + check_part_links(state) + check_counts(state, line, stalled)
-                + check_dependencies(state) + check_not_on_map(state, line) + check_stale(state) + check_links(state))
+                + check_dependencies(state) + check_not_on_map(state, line) + check_stale(state)
+                + check_workers(state, workers, clock) + check_links(state))
     findings.sort(key=lambda f: f["level"] != PROBLEM)
     return {"build": state["build"], "problems": sum(1 for f in findings if f["level"] == PROBLEM),
             "warnings": sum(1 for f in findings if f["level"] == WARNING), "findings": findings, "headers": line["headers"]}
@@ -1971,7 +2163,17 @@ def check_targets(args):
 
 def cmd_check(args):
     lines, failed = [], False
-    for build in check_targets(args):
+    targets = check_targets(args)
+    gathered = None
+    if not args.no_workers:
+        states = []
+        for build in targets:
+            with contextlib.suppress(BuildStateError):
+                states.append(read_state(build_path(build), build))
+        gathered = gather_workers(states)
+        if gathered["live"] is None:
+            print("note: the worker backend could not be read, so the dead-worker check was skipped", file=sys.stderr)
+    for build in targets:
         try:
             state = read_state(build_path(build), build)
         except BuildStateError as exc:
@@ -1981,10 +2183,26 @@ def cmd_check(args):
             continue
         if args.all and state.get("archived"):
             continue
-        report = check_build(state)
+        report = check_build(state, workers=gathered)
         failed = failed or report["problems"] > 0
         lines.extend(check_lines(report))
     return "\n".join(lines), 1 if failed else 0
+
+
+def stale_flags(gathered=None, clock=None):
+    states = []
+    for path in sorted(state_dir().glob("*.json")):
+        if not ID_PATTERN.fullmatch(path.stem):
+            continue
+        try:
+            state = read_state(path, path.stem)
+        except BuildStateError:
+            continue
+        if not state.get("archived"):
+            states.append(state)
+    gathered = gather_workers(states) if gathered is None else gathered
+    return [{**found, "build": state["build"]} for state in states
+            for found in check_stale(state) + check_workers(state, gathered, clock)]
 
 
 def architecture_change(build, make, event, message, by=None):
@@ -2140,6 +2358,9 @@ def render(state):
             lines.append(f"    note: {task['note']}")
         for link in task.get("links", []):
             lines.append(f"    link: {link['label']} {link['url']}")
+        for run in reversed(task.get("runs", [])):
+            scores = " ".join(f"{key}={value}" for key, value in run.get("scores", {}).items())
+            lines.append(f"    run: {run['label']} [{run['status']}] {run['at']}{' ' + scores if scores else ''}: {run['result']}")
         launch = task.get("launch")
         if launch:
             who = "infra" if launch["mode"] == "infra" else launch["customer"]
@@ -2218,6 +2439,14 @@ def parser():
     set_.add_argument("status", help=" | ".join(STATUSES))
     set_.add_argument("--note")
     set_.add_argument("--now", help="replace the build's one-line summary")
+
+    run = command("run", cmd_run, "record one test or build run on a task; the page shows runs newest first")
+    run.add_argument("task")
+    run.add_argument("--status", required=True, choices=RUN_STATUSES)
+    run.add_argument("--result", required=True, help="the run's result line")
+    run.add_argument("--label", help="for example 'Run 7'; default is the next Run number in the build")
+    run.add_argument("--scores", nargs="*", default=[], help="name=value pairs, for example practice=24/26 unseen=6/7 serious=0")
+    run.add_argument("--at", help="when the run finished, ISO time; default now")
 
     link = command("link", cmd_link, "attach a link to a task")
     link.add_argument("task")
@@ -2307,6 +2536,7 @@ def parser():
     check = commands.add_parser("check", help="check that the Process and Architecture views agree; exits 1 on a problem")
     check.add_argument("build", nargs="?")
     check.add_argument("--all", action="store_true", help="check every build that is not archived")
+    check.add_argument("--no-workers", action="store_true", help="skip the checks that read worker state and launch records")
     check.set_defaults(handler=cmd_check)
 
     show = command("show", cmd_show, "print the build", writes=False)

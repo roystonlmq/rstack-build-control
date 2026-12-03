@@ -57,6 +57,19 @@ FINAL_STATUS = {"result": "done", "needs input": "needs-you", "failed": "failed"
 NOW_RE = re.compile(r"^\W*now:\s*(.+?)\s*$")
 NOW_LIMIT = 200
 CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+JUNK_RE = re.compile("[\u2500-\u259f\u2800-\u28ff\ue000-\uf8ff\U000f0000-\U0010ffff]")
+STATUS_TOKEN_RE = re.compile(r"(?<![\w-])status=(done|pass|failed|fail|blocked|needs-you)(?![\w-])", re.I)
+TOKEN_STATUS = {"done": "done", "pass": "done", "failed": "failed", "fail": "failed", "blocked": "blocked",
+                "needs-you": "needs-you"}
+MISSED_RE = re.compile(r"\b(?:(?:pass\s+)?bar\s+(?:was\s+|is\s+)?(?:missed|not\s+met)|missed\s+the\s+(?:pass\s+)?bar"
+                       r"|did\s+not\s+(?:meet|clear|pass)\s+the\s+(?:pass\s+)?bar"
+                       r"|(?:run|build|launch|test\s+run)(?:\s+\d+[a-z]?)?\s+(?:was\s+|is\s+|got\s+)?blocked)\b", re.I)
+SCORE_RE = re.compile(r"(?<![\w=/-])([a-z][a-z0-9_-]{0,31})=(\d{1,6}(?:/\d{1,6})?%?)(?![\w/])", re.I)
+RUN_LABEL_RE = re.compile(r"\brun\s+(\d+[a-z]?)\b", re.I)
+RUN_STATUS = {"done": "pass", "failed": "fail", "blocked": "blocked", "needs-you": "blocked"}
+STATUS_WORD = {"done": "done", "failed": "failed", "blocked": "blocked", "needs-you": "needs you"}
+SUMMARY_LIMIT = 220
+RESULT_LIMIT = 600
 CHROME_RE = re.compile(r"⏵⏵|shift\+tab|usage-meter|ctx left|/effort|📁|^\[ ↩|^[\s─━╭╮╰╯│>❯]*$")
 STEP_RE = re.compile(r"^[⏺●]\s*(.+)$")
 _probe_cache = {}
@@ -85,6 +98,18 @@ def current_line(screen):
     return clipped(step or (lines[-1] if lines else ""))
 
 
+def clean(text):
+    return " ".join(JUNK_RE.sub(" ", text or "").split()).rstrip(" |")
+
+
+def line_status(marker, line):
+    token = STATUS_TOKEN_RE.search(line)
+    if token:
+        return TOKEN_STATUS[token.group(1).lower()]
+    status = FINAL_STATUS[marker]
+    return "failed" if status == "done" and MISSED_RE.search(line) else status
+
+
 def final_marker(screen):
     lines = screen_lines(screen)
     for index in range(len(lines) - 1, -1, -1):
@@ -96,9 +121,33 @@ def final_marker(screen):
             if not following or CHROME_RE.search(following) or FINAL_RE.match(following):
                 break
             parts.append(following)
-        return {"line": f"{found.group(1)}: {' '.join(parts)}", "status": FINAL_STATUS[found.group(1)],
-                "now": now_above(lines[:index])}
+        line = clean(f"{found.group(1)}: {' '.join(parts)}")[:RESULT_LIMIT]
+        return {"line": line, "status": line_status(found.group(1), line), "now": now_above(lines[:index])}
     return None
+
+
+def scores_in(line):
+    return {key.lower(): value for key, value in SCORE_RE.findall(line) if key.lower() != "status"}
+
+
+def stamp(moment):
+    return moment.strftime("%d/%m %H:%M")
+
+
+def now_summary(task, found, worker, moment):
+    if found.get("now"):
+        return f"{stamp(moment)}: {found['now']}"[:SUMMARY_LIMIT]
+    text = found["line"].split(":", 1)[1].strip() if ":" in found["line"] else found["line"]
+    return f"{stamp(moment)}: {task['title']} {STATUS_WORD[found['status']]} ({worker}). {text}"[:SUMMARY_LIMIT].rstrip()
+
+
+def run_of(found):
+    scores = scores_in(found["line"])
+    if not scores:
+        return None
+    label = RUN_LABEL_RE.search(found["line"])
+    return {"label": f"Run {label.group(1)}" if label else None, "status": RUN_STATUS[found["status"]],
+            "result": found["line"], "scores": dict(list(scores.items())[:build_state.SCORE_LIMIT])}
 
 
 def now_above(lines):
@@ -335,7 +384,13 @@ def station_lines(state, task):
         f"- follow-up work you find: `{tool_command('add', build, '<new-id>', '--phase', task['phase'], '--title', repr('<title>'), '--after', task_id)}`",
         f"- read the whole build: `{tool_command('show', build)}`",
         "Your last line maps onto the station: result: -> done, needs input: -> needs you, failed: -> failed. "
-        "To change the build's now line, put `now: <one line>` on its own line just above it.",
+        "A result: that says the bar was missed or the run was blocked counts as failed; `status=done|failed|blocked|needs-you` "
+        "in the line overrides the prefix.",
+        "Write test scores as name=value in that line (for example `result: Run 8 practice=26/26 unseen=7/7 serious=0, "
+        "bar met`); the runner then records a run on the build's timeline. Record a run yourself with "
+        f"`{tool_command('run', build, task_id, '--label', repr('Run N'), '--status', 'pass|fail|blocked', '--result', repr('<line>'), '--scores', 'name=value')}`.",
+        "The runner sets the build's now line from your last line. To word it yourself, put `now: <one line>` on its own "
+        "line just above it.",
     ]
 
 
@@ -495,7 +550,9 @@ class Runner:
                     build_state.record_result(build, task["id"], result["status"], result["line"], result["source"],
                                               expect_at=task.get("status_at"), by=RUNNER,
                                               links=station_links({**task, "result": {"line": result["line"]}}),
-                                              now=result.get("now"))
+                                              now=now_summary(task, result, task["launch"]["name"],
+                                                              datetime.datetime.now().astimezone()),
+                                              run=run_of(result))
 
     def link_stations(self):
         records = {}
@@ -678,7 +735,9 @@ class Runner:
         build_state.update_request(build, request["id"], "running", f"{request['kind']} worker {task['launch']['name']}, log {log}",
                                    RUNNER, extra={"pid": proc.pid, "log": str(log)})
         build_state.set_task(build, task["id"], "running",
-                             note=f"{request['kind']} by {request['by']}: worker {task['launch']['name']}", by=RUNNER)
+                             note=f"{request['kind']} by {request['by']}: worker {task['launch']['name']}",
+                             now=f"{stamp(datetime.datetime.now().astimezone())}: {task['launch']['name']} started on {task['title']}"[:SUMMARY_LIMIT],
+                             by=RUNNER)
         return None
 
     def reap(self):
@@ -702,7 +761,11 @@ class Runner:
         outcome = "done" if status in ("done", "blocked") else "failed"
         detail = f"exit {code}" if code is not None else "waiter ended"
         try:
-            build_state.set_task(build, entry["task"], status, note=note, by=RUNNER)
+            task = next(t for t in build_state.read_state(build_state.build_path(build), build)["tasks"] if t["id"] == entry["task"])
+            found = {"line": note, "status": status, "now": None}
+            build_state.set_task(build, entry["task"], status, note=note,
+                                 now=now_summary(task, found, (task.get("launch") or {}).get("name") or "the worker",
+                                                 datetime.datetime.now().astimezone()), by=RUNNER)
             build_state.update_request(build, request_id, outcome, f"{detail}, task {status}: {note}", RUNNER)
         except (build_state.BuildStateError, OSError) as exc:
             print(f"runner: could not record {build} {request_id} ({status}: {note}): {exc}", file=sys.stderr, flush=True)

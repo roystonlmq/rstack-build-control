@@ -52,10 +52,13 @@ python3 -m build_control state hold my-build design --reason "another check is u
 python3 -m build_control state release my-build design
 python3 -m build_control state show my-build
 python3 -m build_control state check my-build
+python3 -m build_control state run my-build design --status pass --result "bar met" --scores practice=26/26 unseen=7/7
 python3 -m build_control state edit my-build design --kind deploy --parts orders,menu
 ```
 
 `edit <build> <task> [--kind K] [--destination D] [--parts a,b]` changes those fields on an existing task. An empty value clears it. `add` also takes `--parts`. Parts are architecture component ids: the task is written into each named component's `stations` list and removed from the others, so `stations` stays the one record of which steps touch which part. An unknown part, or a build with no architecture, is refused.
+
+`run <build> <task> --status pass|fail|blocked --result TEXT [--label "Run 7"] [--scores practice=24/26 unseen=6/7 serious=0] [--at ISO]` appends a dated run record to the task's `runs`. The label defaults to the next `Run N` in the build; the same label on the same task replaces the record. Scores are `name=value` with a value like `24/26`, `6` or `90%`. `line_view` serves every run in the build as `runs`, newest first, and the Process view draws them as a timeline above the lines with the latest on top and any running station above that; a station's panel lists its own runs.
 
 A hold stops a station for a reason that isn't another station, such as a shared resource. A held station can't start or queue, a start request already waiting stays queued until the hold is released, and the map shows it as Held.
 
@@ -88,7 +91,8 @@ Deep links: `#/p/<build>`, `#/p/<build>/process`, `#/p/<build>/arch`, then `/ste
 `python3 -m build_control state check <build>` (or `--all`) reads the build JSON and writes nothing. It prints `<build>: N problems, M warnings`, then one line per finding with a `fix:` hint, and exits 1 when any build has a problem. `--all` skips archived builds.
 
 - Problems: a built or deployed station whose part marker on the Architecture view disagrees with `line_view` (the function the page draws with); a `new`, `changed` or `retired` part no station builds; a part or connection naming a station that does not exist; a Process or Architecture header count that differs from its stations or parts; an `after` that names no task, or a loop of `after` links.
-- Warnings: a built or deployed station that names no part ("not on the map", so the two views' counts reconcile); a done station waiting on a not-started or failed one; a now line more than 24 h older than the newest station update (dated from the history entry that set it); a `file://` or bare local path link.
+- Warnings: a built or deployed station that names no part ("not on the map", so the two views' counts reconcile); a done station waiting on a not-started or failed one; a now line more than 10 minutes older than the newest station status change (`stale-now`, dated from the history entry that set it); a `file://` or bare local path link.
+- Worker problems, from the worker backend and launch records: a running station with no update for over 2 hours whose worker is not live (`stale-running`), and a needs-you station whose worker was replaced by a later launch on the same station, in the same worktree, or with a brief naming the old worker (`replaced-ask`). `--no-workers` skips them, and an unreadable backend skips the dead-worker check with a note on stderr. The app runs the same checks from its own worker probes.
 - The page shows the same list as a banner above the counts, from the same `check_build` call.
 - The Process header counts stations and the Architecture header counts parts, with the parts no station touches listed as "not changed by this build". Both come from `line_view`'s `headers`.
 - Appending `&to=/p/<build>/arch` (or `/process`) to the printed URL opens that view after the token is stored.
@@ -130,7 +134,7 @@ Fields are `{client}` (`--infra` for internal work), `{name}`, `{task_file}`, `{
 
 Every brief the runner writes starts from the build file: the build title, goal and now line, the station's title, description, note and comments, what it waits on (with status) and what it unblocks. It then lists the exact `set`, `link`, `add` and `show` commands for that station. `add` is for follow-up stations the worker finds, placed after its own station.
 
-When a worker finishes, its last marker line sets the station: `result:` sets done, `needs input:` needs-you and `failed:` failed, with the line as the note and any PR in it linked. A line `now: <text>` just above the marker replaces the build's now line; without one the now line stays. A done station of kind deploy with a destination notes `deployed to <destination>: <line>`.
+When a worker finishes, its last marker line sets the station: `result:` sets done, `needs input:` needs-you and `failed:` failed, with the line as the note and any PR in it linked. Terminal drawing characters are stripped from the line. A `status=done|pass|failed|fail|blocked|needs-you` token in the line overrides the prefix, and a `result:` that says the bar was missed, did not meet the bar, or the run was blocked counts as failed. The runner sets the build's now line to `<DD/MM HH:MM>: <station title> <status> (<worker>). <line>`, or to the text of a `now: <text>` line just above the marker. When the line carries `name=value` scores such as `practice=26/26`, it also records a run, labelled from `Run N` in the line or the next number. A launch sets the now line to `<worker> started on <station title>`, and a launcher that exits with no marker sets the station from its exit code with the same now line. A done station of kind deploy with a destination notes `deployed to <destination>: <line>`.
 
 To drive another worker system, set `BUILD_CONTROL_BACKEND` to `module` or `module:Name`. The module needs a class or instance that subclasses `build_control.workers.FileBackend`. `examples/herdr_backend.py` is an optional adapter for the [Herdr](https://herdr.dev) `hc` terminal CLI. Run it with `PYTHONPATH=. BUILD_CONTROL_BACKEND=examples.herdr_backend`. It has not been tested against a live Herdr install.
 
