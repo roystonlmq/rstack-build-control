@@ -274,9 +274,31 @@ def build_view(name, limits=None):
     return {"state": state, "actions": build_state.available_actions(state, stalled_of(health)), "queued": queued,
             "explain": build_state.explain_all(state, stalled_of(health), queued),
             "architecture": build_state.architecture_view(state), "line": build_state.line_view(state, stalled_of(health), queued),
-            "checks": build_state.check_build(state, stalled_of(health), queued),
+            "checks": build_state.check_build(state, stalled_of(health), queued, workers=app_workers(health)),
             "modes": modes, "workers": health, "status": project_status(state), "runner": runner_status(),
             "limits": limits, "slots": slot_count(healths, limits), "lanes": now_next(states, healths, order, name)}
+
+
+_launch_cache = {"at": None, "records": []}
+_launch_lock = threading.Lock()
+LAUNCH_CACHE_SECONDS = 60
+
+
+def cached_launch_records():
+    with _launch_lock:
+        stamp = _launch_cache["at"]
+        if stamp is None or datetime.datetime.now() - stamp > datetime.timedelta(seconds=LAUNCH_CACHE_SECONDS):
+            try:
+                records = [r for r in workers.backend().launch_records() if isinstance(r, dict)]
+            except (OSError, workers.Refused):
+                records = []
+            _launch_cache.update(at=datetime.datetime.now(), records=records)
+        return _launch_cache["records"]
+
+
+def app_workers(health):
+    return {"live": {row["worker"] for row in health.values() if row.get("live") and row.get("worker")},
+            "launches": cached_launch_records()}
 
 
 def default_limits():

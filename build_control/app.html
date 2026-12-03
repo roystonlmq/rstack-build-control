@@ -343,6 +343,27 @@ dialog::backdrop{background:var(--overlay)}
 .lm-plate h3{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-heavy);line-height:1.2}
 .lm-plate .lp{font-size:var(--fs-sm);color:var(--soft);margin-top:2px}
 .lm-plate .bad{color:var(--alert);font-weight:var(--fw-strong)}
+.lm-runs{padding:var(--sp-5) 0 0;max-width:960px}
+.lm-runlist{list-style:none;margin:var(--sp-3) 0 0;padding:0 0 0 var(--sp-5);border-left:4px solid var(--rail)}
+.lm-runlist .run{position:relative;padding:0 0 var(--sp-4)}
+.lm-runlist .run-dot{position:absolute;left:calc(-1 * var(--sp-5) - 10px);top:3px;width:12px;height:12px;border-radius:50%;border:2.5px solid var(--ink);background:var(--surface)}
+.lm-runlist .r-pass .run-dot{background:var(--deployed)}
+.lm-runlist .r-fail .run-dot{background:var(--alert)}
+.lm-runlist .r-blocked .run-dot{background:var(--planned)}
+.lm-runlist .r-running .run-dot{background:var(--you);animation:runpulse 1.6s ease-in-out infinite}
+@keyframes runpulse{50%{transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){.lm-runlist .r-running .run-dot{animation:none}}
+.r-running .run-st{color:var(--ink)}
+.run-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-2) var(--sp-3)}
+.run-head b{font-size:var(--fs-lg);font-weight:var(--fw-heavy)}
+.run-st{font-size:var(--fs-sm);font-weight:var(--fw-strong);padding:1px var(--sp-2);border-radius:var(--radius-pill);border:var(--line-hair) solid currentColor}
+.r-pass .run-st{color:var(--deployed)}.r-fail .run-st{color:var(--alert)}.r-blocked .run-st{color:var(--soft)}
+.run-at{font-size:var(--fs-sm);color:var(--soft)}
+.run-stn{all:unset;cursor:pointer;font-size:var(--fs-sm);color:var(--soft);text-decoration:underline}
+.run-scores{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
+.run-scores .score{font-size:var(--fs-sm);padding:2px var(--sp-3);background:var(--surface-alt);border:var(--line-hair) solid var(--faint);border-radius:var(--radius-pill)}
+.run-result{margin:var(--sp-2) 0 0;font-size:var(--fs-md);line-height:1.45;color:var(--ink);overflow-wrap:anywhere}
+.run-latest{font-size:var(--fs-sm);font-weight:var(--fw-strong);color:var(--on-ink);background:var(--ink);padding:1px var(--sp-2);border-radius:var(--radius-pill)}
 .lm-stations{list-style:none;margin:0;padding:0}
 .lm-stn{position:relative;padding:0 0 0 40px;min-height:44px}
 .lm-stn::before{content:"";position:absolute;left:16px;top:0;bottom:0;width:5px;background:var(--rail-ink)}
@@ -511,7 +532,7 @@ const STRIP_KEY = "build-app-strip";
 const ui = {token: "", localToken: "", ws: null, view: null, route: {name: "home"}, mode: store.get(MODE_KEY) === "arch" ? "arch" : "process",
   editing: false, drafts: {}, viewKey: "", wsKey: "", stripKey: "", showArchived: false, error: "",
   expanded: {}, filters: new Set(), query: "", needsAt: -1, opened: new Set(), trail: [], fly: null, restoreY: null,
-  stripOpen: store.get(STRIP_KEY) !== "folded"};
+  stripOpen: store.get(STRIP_KEY) !== "folded", runsOpen: false};
 
 const $ = id => document.getElementById(id);
 function fill(node, kids) {
@@ -1019,6 +1040,39 @@ function foldItem(phase, run) {
       el("span", {class: "wd"}, `${first.chip} to ${last.chip}. Tap to show them`)));
   return node;
 }
+const RUNS_SHOWN = 4;
+const RUN_WORD = {pass: "Passed", fail: "Failed", blocked: "Blocked"};
+function runItem(run, latest) {
+  const scores = Object.entries(run.scores || {});
+  return el("li", {class: `run r-${run.status}`, "data-run": run.label},
+    el("span", {class: "run-dot", "aria-hidden": "true"}),
+    el("div", {class: "run-head"}, el("b", {}, run.label), el("span", {class: "run-st"}, RUN_WORD[run.status] || run.status),
+      latest ? el("span", {class: "run-latest"}, "Latest") : null,
+      el("span", {class: "run-at"}, stamp(run.at)),
+      el("button", {type: "button", class: "run-stn", onclick: () => select({type: "step", id: run.task}, {fly: false})}, run.task_title)),
+    scores.length ? el("div", {class: "run-scores"}, scores.map(([k, v]) => el("span", {class: "score"}, `${k} `, el("b", {}, v)))) : null,
+    el("p", {class: "run-result"}, run.result));
+}
+function runningItem(task) {
+  const worker = task.launch ? task.launch.name : "no worker linked";
+  return el("li", {class: "run r-running", "data-run": task.id},
+    el("span", {class: "run-dot", "aria-hidden": "true"}),
+    el("div", {class: "run-head"}, el("b", {}, "Running now"), el("span", {class: "run-st"}, worker),
+      el("span", {class: "run-at"}, `since ${stamp(task.status_at || task.updated_at)}`),
+      el("button", {type: "button", class: "run-stn", onclick: () => select({type: "step", id: task.id}, {fly: false})}, task.title)),
+    task.note ? el("p", {class: "run-result"}, task.note) : null);
+}
+function runTimeline(runs, state) {
+  runs = runs || [];
+  if (!runs.length) return null;
+  const running = state.tasks.filter(t => t.status === "running");
+  const shown = ui.runsOpen ? runs : runs.slice(0, RUNS_SHOWN);
+  return el("section", {class: "lm-runs", id: "lmruns", "aria-label": "Run history"},
+    el("div", {class: "lm-plate"}, el("h3", {}, "Runs"), el("div", {class: "lp"}, `${runs.length} recorded, latest on top`)),
+    el("ol", {class: "lm-runlist"}, running.map(runningItem), shown.map((run, i) => runItem(run, i === 0))),
+    runs.length > RUNS_SHOWN ? el("button", {type: "button", class: "btn", onclick: () => { ui.runsOpen = !ui.runsOpen; renderProject(); }},
+      ui.runsOpen ? "Show the latest runs only" : `Show all ${runs.length} runs`) : null);
+}
 function renderProcess(host) {
   const state = ui.view.state, line = lineData(), byId = tasksById();
   if (!state.tasks.length) {
@@ -1027,6 +1081,8 @@ function renderProcess(host) {
     return;
   }
   const sel = selected("step");
+  const timeline = runTimeline(line.runs, state);
+  if (timeline) host.append(timeline);
   const map = el("div", {class: "lm-map"});
   for (const phase of phaseList(state)) {
     const ids = line.order.filter(id => byId[id].phase === phase.id);
@@ -1415,6 +1471,8 @@ function poster(task) {
     whyBox(task),
     el("div", {class: "sec"}, el("h4", {}, "What it does"), el("p", {}, task.description || el("span", {class: "soft"}, "No description yet. Edit the station to add one."))),
     task.note ? el("div", {class: "sec"}, el("h4", {}, "Last result"), el("p", {}, task.note)) : null,
+    task.runs && task.runs.length ? el("div", {class: "sec"}, el("h4", {}, "Runs"),
+      el("ol", {class: "lm-runlist"}, [...task.runs].reverse().map((run, i) => runItem({...run, task: task.id, task_title: task.title}, i === 0)))) : null,
     task.fail ? el("div", {class: "sec"}, el("h4", {}, "If it fails"), spur(task)) : null,
     el("div", {class: "sec"}, el("h4", {}, "Worker"),
       task.launch ? el("dl", {class: "kv"},

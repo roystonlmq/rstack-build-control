@@ -50,6 +50,17 @@ def seed_fixture(directory):
     build_state.set_architecture("fixture-unlinked", FIXTURE_ARCH)
     for task in ("make", "ship", "tidy"):
         assert build_state.main(["set", "fixture-unlinked", task, "done"]) == 0
+    for argv in (["init", "fixture-runs", "--title", "Runs on the timeline"],
+                 ["add", "fixture-runs", "test", "--phase", "one", "--title", "Persona test runs"],
+                 ["add", "fixture-runs", "retry", "--phase", "one", "--title", "Retry round"],
+                 ["run", "fixture-runs", "test", "--label", "Run 1", "--status", "fail", "--result", "first try",
+                  "--scores", "practice=9/16", "--at", "2026-11-29T09:00:00+08:00"],
+                 ["run", "fixture-runs", "retry", "--label", "Run 2", "--status", "blocked", "--result", "lanes dropped",
+                  "--at", "2026-12-01T09:00:00+08:00"],
+                 ["run", "fixture-runs", "test", "--label", "Run 3", "--status", "pass", "--result", "bar met",
+                  "--scores", "practice=26/26", "unseen=7/7", "serious=0", "--at", "2026-12-03T09:00:00+08:00"],
+                 ["set", "fixture-runs", "retry", "running", "--note", "run 4 on loop 5, 14 of 57 done"]):
+        assert build_state.main(argv) == 0
 
 
 @unittest.skipUnless(chrome(), "needs Chrome or Chromium for the headless render")
@@ -116,13 +127,13 @@ class RenderCountsTest(unittest.TestCase):
         return sorted(path.stem for path in self.dir.glob("*.json") if build_state.ID_PATTERN.fullmatch(path.stem))
 
     def test_every_build_shows_the_counts_the_check_computes(self):
-        self.assertEqual(self.builds(), ["bluebird-bakery-site", "fixture-unlinked"])
+        self.assertEqual(self.builds(), ["bluebird-bakery-site", "fixture-runs", "fixture-unlinked"])
         for build in self.builds():
             with self.subTest(build=build):
                 view = self.api_view(build)
                 state = build_state.read_state(self.dir / f"{build}.json", build)
                 stalled = build_app.stalled_of(view["workers"])
-                report = build_state.check_build(state, stalled, view["queued"])
+                report = build_state.check_build(state, stalled, view["queued"], workers=build_app.app_workers(view["workers"]))
                 self.assertEqual(view["checks"], report)
                 self.assertEqual([f for f in report["findings"] if f["check"] == "counts"], [])
                 process = self.dom(build, "process")
@@ -150,6 +161,18 @@ class RenderCountsTest(unittest.TestCase):
         self.assertIsNotNone(banner)
         self.assertEqual(banner.group(1), "1 problem, 2 warnings")
         self.assertIn("part api is changed but no station builds it", drawn)
+
+    def test_process_view_draws_runs_newest_first_with_scores(self):
+        process = self.dom("fixture-runs", "process")
+        timeline = re.search(r'<section class="lm-runs" id="lmruns".*?</section>', process, re.S)
+        self.assertIsNotNone(timeline, "no run timeline on the process view")
+        labels = re.findall(r'<li class="run r-(\w+)" data-run="([^"]+)"', timeline.group(0))
+        self.assertEqual(labels, [("running", "retry"), ("pass", "Run 3"), ("blocked", "Run 2"), ("fail", "Run 1")])
+        self.assertIn("run 4 on loop 5, 14 of 57 done", timeline.group(0).split('data-run="Run 3"')[0])
+        self.assertIn('<span class="run-latest">Latest</span>', timeline.group(0).split('data-run="Run 2"')[0])
+        self.assertIn('<span class="score">unseen <b>7/7</b></span>', timeline.group(0))
+        self.assertIn("3 recorded, latest on top", timeline.group(0))
+        self.assertLess(process.index('id="lmruns"'), process.index('class="lm-map"'))
 
 
 if __name__ == "__main__":

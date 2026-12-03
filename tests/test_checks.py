@@ -1,3 +1,4 @@
+import datetime
 import copy
 import json
 import os
@@ -186,26 +187,28 @@ class DependencyTest(CheckCase):
 
 
 class StaleTest(CheckCase):
-    def aged(self, hours):
+    def test_now_line_behind_a_newer_status_change_is_a_warning(self):
+        self.tool("set", "b", "make", "running")
         state = self.state()
         for entry in state["history"]:
             if "now" in entry:
                 entry["at"] = "2026-12-01T00:00:00+08:00"
-        for task in state["tasks"]:
-            task["updated_at"] = "2026-12-01T00:00:00+08:00"
-        build_state.find_task(state, "make")["updated_at"] = f"2026-12-{1 + hours // 24:02d}T{hours % 24:02d}:00:00+08:00"
+        state["history"][-1]["at"] = "2026-12-01T03:25:00+08:00"
         self.write(state)
-
-    def test_now_line_more_than_a_day_behind_the_newest_update_is_a_warning(self):
-        self.aged(30)
-        found = self.findings(check="stale")
+        found = self.findings(check="stale-now")
         self.assertEqual(len(found), 1)
-        self.assertIn("the now line is 30 h older than the newest station update (make at", found[0]["message"])
+        self.assertIn("the now line is 3 h 25 min older than the newest station update (make at", found[0]["message"])
         self.assertIn("meta b --now", found[0]["fix"])
 
-    def test_a_day_or_less_is_fine(self):
-        self.aged(24)
-        self.assertEqual(self.findings(check="stale"), [])
+    def test_ten_minutes_or_less_is_fine(self):
+        self.tool("set", "b", "make", "running")
+        state = self.state()
+        for entry in state["history"]:
+            if "now" in entry:
+                entry["at"] = "2026-12-01T00:00:00+08:00"
+        state["history"][-1]["at"] = "2026-12-01T00:10:00+08:00"
+        self.write(state)
+        self.assertEqual(self.findings(check="stale-now"), [])
 
     def test_now_line_set_with_set_is_dated_by_that_set(self):
         self.tool("set", "b", "make", "running", "--now", "Making it")
@@ -219,6 +222,63 @@ class StaleTest(CheckCase):
         state["tasks"][0]["updated_at"] = "2030-01-01T00:00:00+08:00"
         self.write(state)
         self.assertEqual(self.findings(check="stale"), [])
+
+
+class WorkerCheckTest(CheckCase):
+    CLOCK = datetime.datetime.fromisoformat("2026-12-03T12:00:00+08:00")
+
+    def running(self, updated_at, launch=None):
+        self.tool("set", "b", "make", "running")
+        state = self.state()
+        task = build_state.find_task(state, "make")
+        task["updated_at"] = updated_at
+        task["status_at"] = updated_at
+        if launch:
+            task["launch"] = launch
+        self.write(state)
+        return self.state()
+
+    def report(self, state, workers):
+        return build_state.check_build(state, workers=workers, clock=self.CLOCK)["findings"]
+
+    def test_running_station_with_no_update_for_two_hours_and_no_live_worker_is_a_problem(self):
+        state = self.running("2026-12-03T09:30:00+08:00", {"name": "w1", "mode": "infra"})
+        found = [f for f in self.report(state, {"live": set(), "launches": []}) if f["check"] == "stale-running"]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["level"], "problem")
+        self.assertIn("make is running with no update for 2 h 30 min and its worker w1 is gone", found[0]["message"])
+
+    def test_live_worker_or_recent_update_is_fine(self):
+        state = self.running("2026-12-03T09:30:00+08:00", {"name": "w1", "mode": "infra"})
+        self.assertEqual([f for f in self.report(state, {"live": {"w1"}, "launches": []}) if f["check"] == "stale-running"], [])
+        state = self.running("2026-12-03T10:30:00+08:00", {"name": "w1", "mode": "infra"})
+        self.assertEqual([f for f in self.report(state, {"live": set(), "launches": []}) if f["check"] == "stale-running"], [])
+
+    def test_unreadable_backend_skips_the_dead_worker_check(self):
+        state = self.running("2026-12-03T01:00:00+08:00", {"name": "w1", "mode": "infra"})
+        self.assertEqual([f for f in self.report(state, {"live": None, "launches": []}) if f["check"] == "stale-running"], [])
+
+    def test_needs_you_whose_worker_was_replaced_is_a_problem(self):
+        self.tool("set", "b", "make", "needs-you")
+        state = self.state()
+        task = build_state.find_task(state, "make")
+        task["status_at"] = "2026-12-03T09:00:00+08:00"
+        task["launch"] = {"name": "w1", "mode": "infra"}
+        self.write(state)
+        launches = [{"name": "w2", "build": "b", "station": "make", "started_at": "2026-12-03T10:00:00+08:00"}]
+        found = [f for f in self.report(self.state(), {"live": {"w2"}, "launches": launches}) if f["check"] == "replaced-ask"]
+        self.assertEqual(len(found), 1)
+        self.assertIn("worker w2 started 2026-12-03T10:00:00+08:00 for the same station", found[0]["message"])
+
+    def test_stale_flags_covers_every_open_build(self):
+        self.running("2026-12-03T01:00:00+08:00", {"name": "w1", "mode": "infra"})
+        flags = build_state.stale_flags({"live": set(), "launches": []}, self.CLOCK)
+        self.assertEqual([(f["build"], f["check"]) for f in flags], [("b", "stale-running")])
+
+    def test_check_command_skips_workers_with_no_workers(self):
+        self.running("2026-12-03T01:00:00+08:00", {"name": "w1", "mode": "infra"})
+        self.assertEqual(self.tool("check", "b", check=False).returncode, 1)
+        self.assertEqual(self.tool("check", "b", "--no-workers").returncode, 0)
 
 
 class LinkTest(CheckCase):
